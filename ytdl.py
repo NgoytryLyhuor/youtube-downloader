@@ -12,11 +12,24 @@ import yt_dlp
 
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "downloads"
 
-FORMAT_1080P = (
-    "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
-    "bestvideo[height<=1080]+bestaudio/"
-    "best[height<=1080]/best"
-)
+QUALITY_CHOICES = ("720", "1080", "1440", "best")
+
+
+def format_for_quality(quality: str = "1080") -> str:
+    """Return yt-dlp format selector for the requested max quality."""
+    q = (quality or "1080").strip().lower()
+    if q == "best":
+        return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+    if q in {"720", "1080", "1440"}:
+        return (
+            f"bestvideo[height<={q}][ext=mp4]+bestaudio[ext=m4a]/"
+            f"bestvideo[height<={q}]+bestaudio/"
+            f"best[height<={q}]/best"
+        )
+    raise ValueError(f"Unsupported quality '{quality}'. Choose from {', '.join(QUALITY_CHOICES)}.")
+
+
+FORMAT_1080P = format_for_quality("1080")
 
 INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -145,15 +158,16 @@ def build_ydl_opts(
     output_dir: Path,
     playlist_index: int | None = None,
     quiet: bool = False,
+    quality: str = "1080",
 ) -> dict[str, Any]:
-    """Build yt-dlp options for 1080p MP4 download."""
+    """Build yt-dlp options for MP4 download at the requested quality."""
     if playlist_index is not None:
         template = f"{playlist_index:02d} - %(title)s.%(ext)s"
     else:
         template = "%(title)s.%(ext)s"
 
     return {
-        "format": FORMAT_1080P,
+        "format": format_for_quality(quality),
         "merge_output_format": "mp4",
         "outtmpl": str(output_dir / template),
         "noplaylist": True,
@@ -168,20 +182,23 @@ def download_items(
     output_dir: Path,
     is_playlist: bool = False,
     quiet: bool = False,
+    quality: str = "1080",
 ) -> list[str]:
-    """Download the given items in 1080p MP4. Returns a list of failed titles."""
+    """Download the given items in MP4. Returns a list of failed titles."""
     output_dir.mkdir(parents=True, exist_ok=True)
     failed: list[str] = []
     total = len(items)
+    quality_label = "Best" if quality == "best" else f"{quality}p"
 
     for pos, item in enumerate(items, start=1):
         title = item["title"]
         if not quiet:
-            print(f"\n[{pos}/{total}] Downloading (1080p): {title}")
+            print(f"\n[{pos}/{total}] Downloading ({quality_label}): {title}")
         opts = build_ydl_opts(
             output_dir=output_dir,
             playlist_index=item["index"] if is_playlist else None,
             quiet=quiet,
+            quality=quality,
         )
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
@@ -233,6 +250,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--select",
         default=None,
         help="Playlist selection (e.g. 'all' or '1,3,5-8')",
+    )
+    parser.add_argument(
+        "--quality",
+        choices=QUALITY_CHOICES,
+        default="1080",
+        help="Max video quality: 720, 1080 (default), 1440 (2K), or best",
     )
     parser.add_argument(
         "-q",
@@ -289,12 +312,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         target_dir = args.out / sanitize_filename(info["title"])
-        failed = download_items(selected, target_dir, is_playlist=True, quiet=args.quiet)
+        failed = download_items(selected, target_dir, is_playlist=True, quiet=args.quiet, quality=args.quality)
     else:
         if not args.quiet:
             print(f"Video: {info['title']} ({items[0]['duration']})")
         target_dir = args.out
-        failed = download_items(items, target_dir, is_playlist=False, quiet=args.quiet)
+        failed = download_items(items, target_dir, is_playlist=False, quiet=args.quiet, quality=args.quality)
 
     if failed:
         print(f"\nDone with {len(failed)} error(s). Saved to: {target_dir}")

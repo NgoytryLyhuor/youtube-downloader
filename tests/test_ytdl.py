@@ -86,6 +86,13 @@ class TestInspectAndDownload:
         assert opts["quiet"] is True
         assert opts["outtmpl"].endswith("03 - %(title)s.%(ext)s")
 
+    def test_format_for_quality(self):
+        assert "height<=720" in ytdl.format_for_quality("720")
+        assert "height<=1440" in ytdl.format_for_quality("1440")
+        assert "height<=" not in ytdl.format_for_quality("best")
+        with pytest.raises(ValueError):
+            ytdl.format_for_quality("999")
+
     @patch("ytdl.yt_dlp.YoutubeDL")
     def test_download_items_calls_ydl(self, mock_ydl_cls, tmp_path: Path):
         mock_ydl = MagicMock()
