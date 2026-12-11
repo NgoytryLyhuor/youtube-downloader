@@ -1,0 +1,60 @@
+package com.ytdl.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlaylistParserTest {
+
+    @Test
+    fun sanitizeFilename_replacesInvalidChars() {
+        assertEquals("My_ Playlist _ Part_1_", PlaylistParser.sanitizeFilename("My: Playlist / Part*1?"))
+        assertEquals("playlist", PlaylistParser.sanitizeFilename("   ..."))
+    }
+
+    @Test
+    fun formatDuration_handlesMinutesAndHours() {
+        assertEquals("--:--", PlaylistParser.formatDuration(null))
+        assertEquals("02:05", PlaylistParser.formatDuration(125.0))
+        assertEquals("1:01:01", PlaylistParser.formatDuration(3661.0))
+    }
+
+    @Test
+    fun parseInspectJson_parsesPlaylistEntries() {
+        val json = """
+            {
+              "title": "Stranded Deep",
+              "entries": [
+                {"id": "abc123", "title": "Part 1", "duration": 1858},
+                null,
+                {"id": "def456", "title": "Part 2", "duration_string": "31:44"}
+              ]
+            }
+        """.trimIndent()
+
+        val result = PlaylistParser.parseInspectJson(json, "https://youtube.com/playlist?list=PL1")
+        assertTrue(result.isPlaylist)
+        assertEquals("Stranded Deep", result.title)
+        assertEquals(2, result.items.size)
+        assertEquals("https://www.youtube.com/watch?v=abc123", result.items[0].url)
+        assertEquals("30:58", result.items[0].duration)
+        assertEquals("31:44", result.items[1].duration)
+    }
+
+    @Test
+    fun parseInspectJson_parsesSingleVideo() {
+        val json = """
+            {
+              "title": "Single Video",
+              "webpage_url": "https://www.youtube.com/watch?v=xyz",
+              "duration": 90
+            }
+        """.trimIndent()
+
+        val result = PlaylistParser.parseInspectJson(json, "https://youtu.be/xyz")
+        assertFalse(result.isPlaylist)
+        assertEquals(1, result.items.size)
+        assertEquals("01:30", result.items[0].duration)
+    }
+}
