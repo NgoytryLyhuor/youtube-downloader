@@ -3,7 +3,6 @@ package com.ytdl.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -70,6 +69,12 @@ class MainActivity : AppCompatActivity() {
     private var currentResult: InspectResult? = null
     private var activeJob: Job? = null
     private var currentLibraryDir: File? = null
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        startDownload()
+    }
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -185,6 +190,20 @@ class MainActivity : AppCompatActivity() {
                 else -> false
             }
         }
+
+        observeDownloadState()
+    }
+
+    private fun observeDownloadState() {
+        CoroutineScope(Dispatchers.Main).launch {
+            DownloadStateHolder.state.collect { state ->
+                if (state.statusText.isNotBlank()) {
+                    progressBar.isIndeterminate = false
+                    progressBar.progress = state.progress
+                    setBusy(state.isRunning, state.statusText)
+                }
+            }
+        }
     }
 
     private fun loadLibraryDir(dir: File) {
@@ -275,6 +294,13 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val notifPerm = Manifest.permission.POST_NOTIFICATIONS
+            if (ContextCompat.checkSelfPermission(this, notifPerm) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(notifPerm)
+                return
+            }
+        }
         startDownload()
     }
 
@@ -292,67 +318,8 @@ class MainActivity : AppCompatActivity() {
         targetDir.mkdirs()
 
         val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
-        val formatSelector = PlaylistParser.formatForQuality(selectedQuality)
-
-        setBusy(true, "Starting $selectedQuality download...")
-        progressBar.isIndeterminate = false
-        progressBar.progress = 0
-
-        activeJob = CoroutineScope(Dispatchers.IO).launch {
-            val failed = mutableListOf<String>()
-            val total = selected.size
-
-            selected.forEachIndexed { idx, item ->
-                val step = idx + 1
-                withContext(Dispatchers.Main) {
-                    progressBar.progress = 0
-                    statusText.text = "[$step/$total] Downloading ($selectedQuality): ${item.title}"
-                }
-
-                val template = if (result.isPlaylist) {
-                    "%02d - %%(title)s.%%(ext)s".format(item.index)
-                } else {
-                    "%(title)s.%(ext)s"
-                }
-
-                val request = YoutubeDLRequest(item.url).apply {
-                    addOption("-f", formatSelector)
-                    addOption("--merge-output-format", "mp4")
-                    addOption("--no-playlist")
-                    addOption("-o", File(targetDir, template).absolutePath)
-                }
-
-                try {
-                    YoutubeDL.getInstance().execute(request, null) { progress, etaInSeconds, line ->
-                        runOnUiThread {
-                            if (progress >= 0f) {
-                                progressBar.progress = progress.toInt().coerceIn(0, 100)
-                                statusText.text = "[$step/$total] ${item.title}\n${progress.toInt()}% (ETA ${etaInSeconds}s)"
-                            } else if (line.isNotBlank()) {
-                                statusText.text = "[$step/$total] $line"
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    failed.add(item.title)
-                }
-            }
-
-            targetDir.listFiles()?.forEach { file ->
-                MediaScannerConnection.scanFile(this@MainActivity, arrayOf(file.absolutePath), null, null)
-            }
-
-            withContext(Dispatchers.Main) {
-                setBusy(
-                    false,
-                    if (failed.isEmpty()) {
-                        "Done! Open 'My Folders' tab to watch your ${selected.size} video(s)."
-                    } else {
-                        "Finished with ${failed.size} error(s). Check 'My Folders' tab."
-                    }
-                )
-            }
-        }
+        val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url) })
+        DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality)
     }
 
     private fun updateYtDlp() {

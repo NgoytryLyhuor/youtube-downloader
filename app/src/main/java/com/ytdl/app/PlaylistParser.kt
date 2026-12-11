@@ -71,6 +71,14 @@ object PlaylistParser {
         return "%.2f GB".format(gb)
     }
 
+    fun findNextVideoName(currentName: String, siblingNames: List<String>): String? {
+        val sorted = siblingNames
+            .filter { it.endsWith(".mp4", ignoreCase = true) }
+            .sortedBy { it.lowercase() }
+        val idx = sorted.indexOfFirst { it == currentName }
+        return if (idx >= 0 && idx + 1 < sorted.size) sorted[idx + 1] else null
+    }
+
     fun parseInspectJson(jsonText: String, fallbackUrl: String): InspectResult {
         val json = JSONObject(jsonText)
         if (json.has("entries")) {

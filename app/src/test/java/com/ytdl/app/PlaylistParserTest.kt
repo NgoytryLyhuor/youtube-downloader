@@ -37,6 +37,14 @@ class PlaylistParserTest {
     }
 
     @Test
+    fun findNextVideoName_returnsNextSortedMp4() {
+        val files = listOf("03 - Part 3.mp4", "notes.txt", "01 - Part 1.mp4", "02 - Part 2.mp4")
+        assertEquals("02 - Part 2.mp4", PlaylistParser.findNextVideoName("01 - Part 1.mp4", files))
+        assertEquals("03 - Part 3.mp4", PlaylistParser.findNextVideoName("02 - Part 2.mp4", files))
+        assertEquals(null, PlaylistParser.findNextVideoName("03 - Part 3.mp4", files))
+    }
+
+    @Test
     fun parseInspectJson_parsesPlaylistEntries() {
         val json = """
             {
