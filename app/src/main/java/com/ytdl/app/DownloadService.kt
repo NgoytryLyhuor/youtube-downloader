@@ -136,6 +136,12 @@ class DownloadService : Service() {
                 addOption("-f", formatSelector)
                 addOption("--merge-output-format", "mp4")
                 addOption("--no-playlist")
+                addOption("--downloader", "libaria2c.so")
+                addOption("--external-downloader-args", "aria2c:\"-x 8 -s 8 -k 1M --summary-interval=1\"")
+                addOption("--concurrent-fragments", "4")
+                addOption("--http-chunk-size", "10M")
+                addOption("--retries", "10")
+                addOption("--fragment-retries", "10")
                 addOption("-o", File(targetDir, template).absolutePath)
             }
 
