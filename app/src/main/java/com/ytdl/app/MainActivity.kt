@@ -205,16 +205,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun playVideo(file: File) {
-        try {
-            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "video/mp4")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(intent, "Watch Video"))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Cannot open video: ${e.message}", Toast.LENGTH_LONG).show()
+        val intent = Intent(this, PlayerActivity::class.java).apply {
+            putExtra(PlayerActivity.EXTRA_FILE_PATH, file.absolutePath)
+            putExtra(PlayerActivity.EXTRA_TITLE, file.nameWithoutExtension)
         }
+        startActivity(intent)
     }
 
     private fun confirmDelete(file: File) {
