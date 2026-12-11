@@ -11,16 +11,34 @@ import android.widget.ImageView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Collections
 
 object ThumbnailLoader {
 
-    private val cache = object : LruCache<String, Bitmap>(64) {}
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private const val MAX_REMOTE_WIDTH = 320
+    private const val LOCAL_FRAME_WIDTH = 240
+    private const val LOCAL_FRAME_HEIGHT = 135
+    private const val MAX_FAILED_URLS = 128
+    private const val TIMEOUT_MS = 5_000
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/120.0 Mobile Safari/537.36"
+
+    /** Cache is sized in bytes (1/8 of the heap, capped at 32 MB) to avoid OOM. */
+    private val cache = object : LruCache<String, Bitmap>(
+        minOf(Runtime.getRuntime().maxMemory() / 8, 32L * 1024 * 1024).toInt()
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    private val failedUrls = Collections.synchronizedSet(HashSet<String>())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun applyRoundedCorners(imageView: ImageView, radiusDp: Float = 10f) {
         val radiusPx = radiusDp * imageView.resources.displayMetrics.density
@@ -37,8 +55,8 @@ object ThumbnailLoader {
         prevJob?.cancel()
         imageView.setTag(R.id.tag_thumb_url, url)
 
-        if (url.isNullOrBlank()) {
-            imageView.setImageResource(R.drawable.ic_xmas_logo)
+        if (url.isNullOrBlank() || failedUrls.contains(url)) {
+            imageView.setImageResource(R.drawable.ic_thumb_placeholder)
             return
         }
 
@@ -49,10 +67,21 @@ object ThumbnailLoader {
 
         imageView.setImageResource(R.drawable.bg_thumb_placeholder)
         val job = scope.launch {
-            val bmp = withContext(Dispatchers.IO) { fetchBitmap(url) }
-            if (bmp != null && imageView.getTag(R.id.tag_thumb_url) == url) {
-                cache.put(url, bmp)
-                imageView.setImageBitmap(bmp)
+            try {
+                val bmp = withContext(Dispatchers.IO) { fetchBitmap(url) }
+                if (bmp != null) {
+                    cache.put(url, bmp)
+                    if (imageView.getTag(R.id.tag_thumb_url) == url) {
+                        imageView.setImageBitmap(bmp)
+                    }
+                } else {
+                    rememberFailure(url)
+                    if (imageView.getTag(R.id.tag_thumb_url) == url) {
+                        imageView.setImageResource(R.drawable.ic_thumb_placeholder)
+                    }
+                }
+            } catch (_: Exception) {
+                // A single failed thumbnail must never break the whole loader.
             }
         }
         imageView.setTag(R.id.tag_thumb_job, job)
@@ -72,8 +101,8 @@ object ThumbnailLoader {
 
         val key = targetVideo?.absolutePath
         imageView.setTag(R.id.tag_thumb_url, key)
-        if (targetVideo == null || !targetVideo.exists()) {
-            imageView.setImageResource(R.drawable.ic_xmas_logo)
+        if (targetVideo == null || key == null || !targetVideo.exists()) {
+            imageView.setImageResource(R.drawable.ic_thumb_placeholder)
             return
         }
 
@@ -84,29 +113,65 @@ object ThumbnailLoader {
 
         imageView.setImageResource(R.drawable.bg_thumb_placeholder)
         val job = scope.launch {
-            val bmp = withContext(Dispatchers.IO) { extractVideoFrame(targetVideo) }
-            if (bmp != null && imageView.getTag(R.id.tag_thumb_url) == key) {
-                cache.put(key!!, bmp)
-                imageView.setImageBitmap(bmp)
-            } else if (imageView.getTag(R.id.tag_thumb_url) == key) {
-                imageView.setImageResource(R.drawable.ic_xmas_logo)
+            try {
+                val bmp = withContext(Dispatchers.IO) { extractVideoFrame(targetVideo) }
+                if (bmp != null) {
+                    cache.put(key, bmp)
+                    if (imageView.getTag(R.id.tag_thumb_url) == key) {
+                        imageView.setImageBitmap(bmp)
+                    }
+                } else if (imageView.getTag(R.id.tag_thumb_url) == key) {
+                    imageView.setImageResource(R.drawable.ic_thumb_placeholder)
+                }
+            } catch (_: Exception) {
+                if (imageView.getTag(R.id.tag_thumb_url) == key) {
+                    imageView.setImageResource(R.drawable.ic_thumb_placeholder)
+                }
             }
         }
         imageView.setTag(R.id.tag_thumb_job, job)
     }
 
+    private fun rememberFailure(url: String) {
+        failedUrls.add(url)
+        if (failedUrls.size > MAX_FAILED_URLS) failedUrls.clear()
+    }
+
     private fun fetchBitmap(urlStr: String): Bitmap? {
+        var conn: HttpURLConnection? = null
         return try {
-            val conn = URL(urlStr).openConnection() as HttpURLConnection
-            conn.connectTimeout = 5000
-            conn.readTimeout = 5000
-            conn.instanceFollowRedirects = true
-            conn.inputStream.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }
+            val connection = URL(urlStr).openConnection() as HttpURLConnection
+            conn = connection
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            connection.setRequestProperty("Accept", "image/*")
+            if (connection.responseCode !in 200..299) return null
+            val bytes = connection.inputStream.use { it.readBytes() }
+            decodeSampled(bytes, MAX_REMOTE_WIDTH)
         } catch (_: Exception) {
             null
+        } finally {
+            conn?.disconnect()
         }
+    }
+
+    private fun decodeSampled(bytes: ByteArray, targetWidth: Int): Bitmap? {
+        if (bytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= targetWidth) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     private fun extractVideoFrame(videoFile: File): Bitmap? {
@@ -116,9 +181,11 @@ object ThumbnailLoader {
             val raw = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: retriever.frameAtTime
             raw?.let {
-                val targetW = 240
-                val targetH = 135
-                Bitmap.createScaledBitmap(it, targetW, targetH, true)
+                if (it.width <= LOCAL_FRAME_WIDTH && it.height <= LOCAL_FRAME_HEIGHT) {
+                    it
+                } else {
+                    Bitmap.createScaledBitmap(it, LOCAL_FRAME_WIDTH, LOCAL_FRAME_HEIGHT, true)
+                }
             }
         } catch (_: Exception) {
             null

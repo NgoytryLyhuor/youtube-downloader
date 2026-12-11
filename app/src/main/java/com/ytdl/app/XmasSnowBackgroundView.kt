@@ -1,17 +1,18 @@
 package com.ytdl.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -82,6 +83,21 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
         FairyLight(0.92f, Color.parseColor("#F4C95D"), 0.6f)
     )
 
+    // Pre-rendered once so onDraw() does not allocate shaders or parse colors every frame.
+    private val haloBitmaps = fairyLights.map { createHaloBitmap(it.color) }
+    private val haloRect = RectF()
+    private val bokehColor = Color.parseColor("#E0F2FE")
+    private val crystalColor = Color.parseColor("#E0F2FE")
+    private val treeColors = intArrayOf(
+        Color.parseColor("#BF13324D"),
+        Color.parseColor("#BF194061")
+    )
+    private val treeTiers = arrayOf(
+        floatArrayOf(0f, 0.58f, 0.42f),
+        floatArrayOf(0.25f, 0.80f, 0.44f),
+        floatArrayOf(0.52f, 1.0f, 0.48f)
+    )
+
     private var lastFrameNanos = 0L
     private var elapsedSec = 0f
     private var isAnimating = false
@@ -101,12 +117,18 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startAnimationLoop()
+        if (windowVisibility == VISIBLE) startAnimationLoop()
     }
 
     override fun onDetachedFromWindow() {
         stopAnimationLoop()
         super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // Stops the 60 fps loop while the app is in the background (screen off, recents, etc.).
+        if (visibility == VISIBLE) startAnimationLoop() else stopAnimationLoop()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -115,7 +137,9 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
     }
 
     private fun startAnimationLoop() {
-        if (isAnimating) return
+        if (isAnimating || !isAttachedToWindow || windowVisibility != VISIBLE || visibility != VISIBLE) {
+            return
+        }
         isAnimating = true
         lastFrameNanos = 0L
         postOnAnimation(frameRunnable)
@@ -237,10 +261,10 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
 
         // 2. Snowy Hills & Pine Trees at bottom
         canvas.drawOval(-w * 0.25f, h * 0.80f, w * 0.95f, h * 1.06f, hillBackPaint)
-        drawPineTree(canvas, w * 0.12f, h * 0.77f, w * 0.17f, h * 0.11f, "#BF13324D")
-        drawPineTree(canvas, w * 0.23f, h * 0.80f, w * 0.13f, h * 0.085f, "#BF194061")
-        drawPineTree(canvas, w * 0.87f, h * 0.76f, w * 0.18f, h * 0.12f, "#BF13324D")
-        drawPineTree(canvas, w * 0.76f, h * 0.80f, w * 0.13f, h * 0.085f, "#BF194061")
+        drawPineTree(canvas, w * 0.12f, h * 0.77f, w * 0.17f, h * 0.11f, treeColors[0])
+        drawPineTree(canvas, w * 0.23f, h * 0.80f, w * 0.13f, h * 0.085f, treeColors[1])
+        drawPineTree(canvas, w * 0.87f, h * 0.76f, w * 0.18f, h * 0.12f, treeColors[0])
+        drawPineTree(canvas, w * 0.76f, h * 0.80f, w * 0.13f, h * 0.085f, treeColors[1])
         canvas.drawOval(w * 0.05f, h * 0.835f, w * 1.25f, h * 1.08f, hillFrontPaint)
 
         // 3. Twinkling Fairy Lights Garland along top
@@ -251,7 +275,7 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
         wirePath.quadTo(w * 0.75f, baseTop - 2f, w, baseTop + 18f)
         canvas.drawPath(wirePath, wirePaint)
 
-        for (light in fairyLights) {
+        for ((index, light) in fairyLights.withIndex()) {
             val t = light.xRatio
             val lx = w * t
             val ly = if (t < 0.5f) {
@@ -264,17 +288,9 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
 
             val pulse = 0.5f + 0.5f * sin(elapsedSec * 2.1f + light.phaseOffset)
             val haloRadius = 16f + 12f * pulse
-            val haloAlpha = (55 + 110 * pulse).toInt().coerceIn(0, 255)
-            lightHaloPaint.shader = RadialGradient(
-                lx, ly, haloRadius,
-                intArrayOf(
-                    Color.argb(haloAlpha, Color.red(light.color), Color.green(light.color), Color.blue(light.color)),
-                    Color.TRANSPARENT
-                ),
-                null,
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(lx, ly, haloRadius, lightHaloPaint)
+            lightHaloPaint.alpha = (90 + 140 * pulse).toInt().coerceIn(0, 255)
+            haloRect.set(lx - haloRadius, ly - haloRadius, lx + haloRadius, ly + haloRadius)
+            canvas.drawBitmap(haloBitmaps[index], null, haloRect, lightHaloPaint)
 
             lightBulbPaint.color = light.color
             lightBulbPaint.alpha = (180 + 75 * pulse).toInt().coerceIn(0, 255)
@@ -291,12 +307,12 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
                     canvas.drawCircle(drawX, f.y, f.radius, snowPaint)
                 }
                 FlakeKind.BOKEH -> {
-                    snowPaint.color = Color.parseColor("#E0F2FE")
+                    snowPaint.color = bokehColor
                     snowPaint.alpha = f.alpha
                     canvas.drawCircle(drawX, f.y, f.radius, snowPaint)
                 }
                 FlakeKind.CRYSTAL -> {
-                    crystalPaint.color = Color.parseColor("#E0F2FE")
+                    crystalPaint.color = crystalColor
                     crystalPaint.alpha = f.alpha
                     crystalPaint.strokeWidth = (f.radius * 0.16f).coerceAtLeast(1.8f)
                     canvas.save()
@@ -314,14 +330,9 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
         }
     }
 
-    private fun drawPineTree(canvas: Canvas, cx: Float, topY: Float, w: Float, h: Float, colorHex: String) {
-        treePaint.color = Color.parseColor(colorHex)
-        val tiers = arrayOf(
-            floatArrayOf(0f, 0.58f, 0.42f),
-            floatArrayOf(0.25f, 0.80f, 0.44f),
-            floatArrayOf(0.52f, 1.0f, 0.48f)
-        )
-        for (t in tiers) {
+    private fun drawPineTree(canvas: Canvas, cx: Float, topY: Float, w: Float, h: Float, color: Int) {
+        treePaint.color = color
+        for (t in treeTiers) {
             val ty = topY + h * t[0]
             val tw = w * t[1]
             val th = h * t[2]
@@ -340,5 +351,23 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
             treePath.close()
             canvas.drawPath(treePath, treeSnowPaint)
         }
+    }
+
+    private fun createHaloBitmap(color: Int): Bitmap {
+        val size = 64
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = RadialGradient(
+            size / 2f, size / 2f, size / 2f,
+            intArrayOf(
+                Color.argb(210, Color.red(color), Color.green(color), Color.blue(color)),
+                Color.TRANSPARENT
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        return bitmap
     }
 }

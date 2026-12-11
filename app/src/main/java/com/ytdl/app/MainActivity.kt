@@ -92,6 +92,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Files created in shared Downloads lose their app ownership after an uninstall.
+    // Requesting read access lets the Library open videos downloaded by a previous install.
+    private val libraryPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                this,
+                "Storage permission is needed to open videos saved before the last install",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+    }
+
+    private fun libraryReadPermission(): String = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.READ_MEDIA_VIDEO
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> Manifest.permission.READ_EXTERNAL_STORAGE
+        else -> Manifest.permission.WRITE_EXTERNAL_STORAGE
+    }
+
+    private fun openLibrary() {
+        val permission = libraryReadPermission()
+        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            libraryPermissionLauncher.launch(permission)
+        } else {
+            loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+        }
+    }
+
     private fun getBaseDownloadDir(): File {
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -195,7 +225,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_library -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.VISIBLE
-                    loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+                    openLibrary()
                     true
                 }
                 else -> false

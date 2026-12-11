@@ -1,3 +1,20 @@
 <resources>
     <string name="app_name">YouTube 1080p Downloader</string>
+    <string name="home_title">YouTube Downloader</string>
+    <string name="xmas_edition_subtitle">❄ Xmas Snow Edition • 1080p</string>
+    <string name="update_engine">↻ Update</string>
+    <string name="url_hint">Paste YouTube video or playlist URL</string>
+    <string name="paste">Paste</string>
+    <string name="fetch_info">❄  Fetch Video / Playlist Info</string>
+    <string name="status_idle">🎄 Paste a link and tap Fetch Info.</string>
+    <string name="select_all">Select All</string>
+    <string name="clear_all">Clear</string>
+    <string name="quality">Quality:</string>
+    <string name="download_mp4">🎁  Download MP4</string>
+    <string name="back">← Back</string>
+    <string name="library_title">🎄 My Downloaded Folders</string>
+    <string name="refresh">↻ Refresh</string>
+    <string name="library_empty">❄ No downloaded folders or videos yet.</string>
+    <string name="nav_download">Download</string>
+    <string name="nav_library">My Folders</string>
 </resources>
