@@ -17,10 +17,28 @@ data class InspectResult(
 )
 
 object PlaylistParser {
+    val QUALITY_OPTIONS = listOf("1080p", "720p", "2K (1440p)", "Best")
+
     const val FORMAT_1080P =
         "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/" +
             "bestvideo[height<=1080]+bestaudio/" +
             "best[height<=1080]/best"
+
+    fun formatForQuality(quality: String): String {
+        val height = when {
+            quality.contains("720") -> "720"
+            quality.contains("1440") || quality.contains("2K", ignoreCase = true) -> "1440"
+            quality.equals("Best", ignoreCase = true) -> null
+            else -> "1080"
+        }
+        return if (height == null) {
+            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+        } else {
+            "bestvideo[height<=$height][ext=mp4]+bestaudio[ext=m4a]/" +
+                "bestvideo[height<=$height]+bestaudio/" +
+                "best[height<=$height]/best"
+        }
+    }
 
     fun sanitizeFilename(name: String, fallback: String = "playlist"): String {
         val cleaned = name

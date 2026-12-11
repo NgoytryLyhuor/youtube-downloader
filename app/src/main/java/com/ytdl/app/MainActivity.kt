@@ -8,10 +8,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +52,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var selectAllButton: Button
     private lateinit var clearAllButton: Button
     private lateinit var recyclerView: RecyclerView
+    private lateinit var qualityRow: LinearLayout
+    private lateinit var qualitySpinner: Spinner
     private lateinit var downloadButton: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
@@ -113,7 +117,15 @@ class MainActivity : AppCompatActivity() {
         selectAllButton = findViewById(R.id.selectAllButton)
         clearAllButton = findViewById(R.id.clearAllButton)
         recyclerView = findViewById(R.id.videoRecyclerView)
+        qualityRow = findViewById(R.id.qualityRow)
+        qualitySpinner = findViewById(R.id.qualitySpinner)
         downloadButton = findViewById(R.id.downloadButton)
+
+        qualitySpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            PlaylistParser.QUALITY_OPTIONS
+        )
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
@@ -127,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         adapter = PlaylistAdapter { selectedCount ->
             downloadButton.isEnabled = selectedCount > 0
             downloadButton.text = if (selectedCount > 0) {
-                "Download $selectedCount Video(s) in 1080p MP4"
+                "Download $selectedCount Video(s)"
             } else {
                 "Select at least 1 video"
             }
@@ -226,6 +238,7 @@ class MainActivity : AppCompatActivity() {
 
         setBusy(true, "Fetching video/playlist info...")
         playlistControls.visibility = View.GONE
+        qualityRow.visibility = View.GONE
         downloadButton.visibility = View.GONE
 
         activeJob = CoroutineScope(Dispatchers.IO).launch {
@@ -247,6 +260,7 @@ class MainActivity : AppCompatActivity() {
                         "Video: ${result.title}"
                     }
                     playlistControls.visibility = View.VISIBLE
+                    qualityRow.visibility = View.VISIBLE
                     downloadButton.visibility = View.VISIBLE
                     setBusy(false, "Ready. Tap Download to save to Downloads/YouTubeDownloader.")
                 }
@@ -282,7 +296,10 @@ class MainActivity : AppCompatActivity() {
         }
         targetDir.mkdirs()
 
-        setBusy(true, "Starting 1080p download...")
+        val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
+        val formatSelector = PlaylistParser.formatForQuality(selectedQuality)
+
+        setBusy(true, "Starting $selectedQuality download...")
         progressBar.isIndeterminate = false
         progressBar.progress = 0
 
@@ -294,7 +311,7 @@ class MainActivity : AppCompatActivity() {
                 val step = idx + 1
                 withContext(Dispatchers.Main) {
                     progressBar.progress = 0
-                    statusText.text = "[$step/$total] Downloading (1080p): ${item.title}"
+                    statusText.text = "[$step/$total] Downloading ($selectedQuality): ${item.title}"
                 }
 
                 val template = if (result.isPlaylist) {
@@ -304,7 +321,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val request = YoutubeDLRequest(item.url).apply {
-                    addOption("-f", PlaylistParser.FORMAT_1080P)
+                    addOption("-f", formatSelector)
                     addOption("--merge-output-format", "mp4")
                     addOption("--no-playlist")
                     addOption("-o", File(targetDir, template).absolutePath)

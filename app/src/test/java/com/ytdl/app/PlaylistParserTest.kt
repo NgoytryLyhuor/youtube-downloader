@@ -29,6 +29,14 @@ class PlaylistParserTest {
     }
 
     @Test
+    fun formatForQuality_mapsAllOptions() {
+        assertTrue(PlaylistParser.formatForQuality("720p").contains("height<=720"))
+        assertTrue(PlaylistParser.formatForQuality("1080p").contains("height<=1080"))
+        assertTrue(PlaylistParser.formatForQuality("2K (1440p)").contains("height<=1440"))
+        assertFalse(PlaylistParser.formatForQuality("Best").contains("height<="))
+    }
+
+    @Test
     fun parseInspectJson_parsesPlaylistEntries() {
         val json = """
             {
