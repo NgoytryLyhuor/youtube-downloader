@@ -27,15 +27,34 @@
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/urlInput"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:hint="Paste YouTube video or playlist URL"
-                android:inputType="textUri"
-                android:maxLines="2"
-                android:minHeight="48dp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/urlInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Paste YouTube video or playlist URL"
+                    android:inputType="textUri"
+                    android:maxLines="2"
+                    android:minHeight="48dp" />
+
+                <Button
+                    android:id="@+id/pasteButton"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:minWidth="0dp"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Paste" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"

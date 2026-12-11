@@ -1,6 +1,8 @@
 package com.ytdl.app
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -44,6 +46,7 @@ class MainActivity : AppCompatActivity() {
 
     // Download tab views
     private lateinit var urlInput: EditText
+    private lateinit var pasteButton: Button
     private lateinit var fetchButton: Button
     private lateinit var updateButton: Button
     private lateinit var playlistControls: LinearLayout
@@ -115,6 +118,7 @@ class MainActivity : AppCompatActivity() {
 
         // Download tab bindings
         urlInput = findViewById(R.id.urlInput)
+        pasteButton = findViewById(R.id.pasteButton)
         fetchButton = findViewById(R.id.fetchButton)
         updateButton = findViewById(R.id.updateButton)
         playlistControls = findViewById(R.id.playlistControls)
@@ -165,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         libraryRecyclerView.layoutManager = LinearLayoutManager(this)
         libraryRecyclerView.adapter = libraryAdapter
 
+        pasteButton.setOnClickListener { pasteFromClipboard() }
         fetchButton.setOnClickListener { inspectUrl() }
         updateButton.setOnClickListener { updateYtDlp() }
         selectAllButton.setOnClickListener { adapter.selectAll(true) }
@@ -241,6 +246,17 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun pasteFromClipboard() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipText = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+        if (clipText.isNullOrEmpty()) {
+            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+        } else {
+            urlInput.setText(clipText)
+            urlInput.setSelection(clipText.length)
+        }
     }
 
     private fun inspectUrl() {
