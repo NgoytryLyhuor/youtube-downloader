@@ -83,6 +83,8 @@ class TestInspectAndDownload:
         assert "height<=1080" in opts["format"]
         assert opts["merge_output_format"] == "mp4"
         assert opts["noplaylist"] is True
+        assert opts["concurrent_fragment_downloads"] == 4
+        assert opts["http_chunk_size"] == 10 * 1024 * 1024
         assert opts["quiet"] is True
         assert opts["outtmpl"].endswith("03 - %(title)s.%(ext)s")
 
