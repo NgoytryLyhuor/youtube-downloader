@@ -1,6 +1,7 @@
 package com.ytdl.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.os.Build
@@ -14,10 +15,16 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +36,12 @@ import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: LinearLayout
+    private lateinit var downloadTab: LinearLayout
+    private lateinit var libraryTab: LinearLayout
+    private lateinit var bottomNav: BottomNavigationView
+
+    // Download tab views
     private lateinit var urlInput: EditText
     private lateinit var fetchButton: Button
     private lateinit var updateButton: Button
@@ -41,9 +54,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
 
+    // Library tab views
+    private lateinit var libBackButton: Button
+    private lateinit var libHeaderTitle: TextView
+    private lateinit var libRefreshButton: Button
+    private lateinit var libEmptyText: TextView
+    private lateinit var libraryRecyclerView: RecyclerView
+
     private lateinit var adapter: PlaylistAdapter
+    private lateinit var libraryAdapter: LibraryAdapter
     private var currentResult: InspectResult? = null
     private var activeJob: Job? = null
+    private var currentLibraryDir: File? = null
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -55,10 +77,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun getBaseDownloadDir(): File {
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "YouTubeDownloader"
+        )
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
+        rootContainer = findViewById(R.id.rootContainer)
+        downloadTab = findViewById(R.id.downloadTab)
+        libraryTab = findViewById(R.id.libraryTab)
+        bottomNav = findViewById(R.id.bottomNav)
+
+        // Responsive edge-to-edge padding for OPPO Find X6 (punch-hole status bar & gesture bar)
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, 0)
+            bottomNav.setPadding(0, 0, 0, bars.bottom)
+            insets
+        }
+
+        // Download tab bindings
         urlInput = findViewById(R.id.urlInput)
         fetchButton = findViewById(R.id.fetchButton)
         updateButton = findViewById(R.id.updateButton)
@@ -71,6 +117,13 @@ class MainActivity : AppCompatActivity() {
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
+        // Library tab bindings
+        libBackButton = findViewById(R.id.libBackButton)
+        libHeaderTitle = findViewById(R.id.libHeaderTitle)
+        libRefreshButton = findViewById(R.id.libRefreshButton)
+        libEmptyText = findViewById(R.id.libEmptyText)
+        libraryRecyclerView = findViewById(R.id.libraryRecyclerView)
+
         adapter = PlaylistAdapter { selectedCount ->
             downloadButton.isEnabled = selectedCount > 0
             downloadButton.text = if (selectedCount > 0) {
@@ -82,11 +135,86 @@ class MainActivity : AppCompatActivity() {
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
 
+        libraryAdapter = LibraryAdapter(
+            onItemClick = { file ->
+                if (file.isDirectory) {
+                    loadLibraryDir(file)
+                } else {
+                    playVideo(file)
+                }
+            },
+            onDeleteClick = { file -> confirmDelete(file) }
+        )
+        libraryRecyclerView.layoutManager = LinearLayoutManager(this)
+        libraryRecyclerView.adapter = libraryAdapter
+
         fetchButton.setOnClickListener { inspectUrl() }
         updateButton.setOnClickListener { updateYtDlp() }
         selectAllButton.setOnClickListener { adapter.selectAll(true) }
         clearAllButton.setOnClickListener { adapter.selectAll(false) }
         downloadButton.setOnClickListener { checkPermissionAndDownload() }
+
+        libBackButton.setOnClickListener { loadLibraryDir(getBaseDownloadDir()) }
+        libRefreshButton.setOnClickListener { loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir()) }
+
+        bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_download -> {
+                    downloadTab.visibility = View.VISIBLE
+                    libraryTab.visibility = View.GONE
+                    true
+                }
+                R.id.nav_library -> {
+                    downloadTab.visibility = View.GONE
+                    libraryTab.visibility = View.VISIBLE
+                    loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun loadLibraryDir(dir: File) {
+        val baseDir = getBaseDownloadDir()
+        currentLibraryDir = dir
+        val isRoot = dir.absolutePath == baseDir.absolutePath
+
+        libBackButton.visibility = if (isRoot) View.GONE else View.VISIBLE
+        libHeaderTitle.text = if (isRoot) "My Downloaded Folders" else dir.name
+
+        val children = dir.listFiles()
+            ?.filter { it.isDirectory || it.extension.equals("mp4", true) }
+            ?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            ?: emptyList()
+
+        libraryAdapter.submitFiles(children)
+        libEmptyText.visibility = if (children.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun playVideo(file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "video/mp4")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Watch Video"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Cannot open video: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun confirmDelete(file: File) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete ${if (file.isDirectory) "Folder" else "Video"}?")
+            .setMessage("Remove '${file.name}' from your phone?")
+            .setPositiveButton("Delete") { _, _ ->
+                if (file.isDirectory) file.deleteRecursively() else file.delete()
+                loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun inspectUrl() {
@@ -146,10 +274,7 @@ class MainActivity : AppCompatActivity() {
         val selected = adapter.selectedItems()
         if (selected.isEmpty()) return
 
-        val baseDir = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "YouTubeDownloader"
-        )
+        val baseDir = getBaseDownloadDir()
         val targetDir = if (result.isPlaylist) {
             File(baseDir, PlaylistParser.sanitizeFilename(result.title))
         } else {
@@ -201,7 +326,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Scan folder so downloaded MP4s appear in Gallery / Files immediately
             targetDir.listFiles()?.forEach { file ->
                 MediaScannerConnection.scanFile(this@MainActivity, arrayOf(file.absolutePath), null, null)
             }
@@ -210,9 +334,9 @@ class MainActivity : AppCompatActivity() {
                 setBusy(
                     false,
                     if (failed.isEmpty()) {
-                        "Done! Saved ${selected.size} video(s) to:\n${targetDir.absolutePath}"
+                        "Done! Open 'My Folders' tab to watch your ${selected.size} video(s)."
                     } else {
-                        "Finished with ${failed.size} error(s). Saved to:\n${targetDir.absolutePath}"
+                        "Finished with ${failed.size} error(s). Check 'My Folders' tab."
                     }
                 )
             }

@@ -21,6 +21,14 @@ class PlaylistParserTest {
     }
 
     @Test
+    fun formatFileSize_formatsBytesKbMbGb() {
+        assertEquals("512 B", PlaylistParser.formatFileSize(512))
+        assertEquals("2.0 KB", PlaylistParser.formatFileSize(2048))
+        assertEquals("1.5 MB", PlaylistParser.formatFileSize(1572864))
+        assertEquals("1.50 GB", PlaylistParser.formatFileSize(1610612736L))
+    }
+
+    @Test
     fun parseInspectJson_parsesPlaylistEntries() {
         val json = """
             {
