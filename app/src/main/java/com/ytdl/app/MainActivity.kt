@@ -107,6 +107,8 @@ class MainActivity : AppCompatActivity() {
         loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
     }
 
+    private var libraryPermissionRequested = false
+
     private fun libraryReadPermission(): String = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.READ_MEDIA_VIDEO
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> Manifest.permission.READ_EXTERNAL_STORAGE
@@ -115,7 +117,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun openLibrary() {
         val permission = libraryReadPermission()
-        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+        val granted = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+        if (!granted && !libraryPermissionRequested) {
+            libraryPermissionRequested = true
             libraryPermissionLauncher.launch(permission)
         } else {
             loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
@@ -253,7 +257,7 @@ class MainActivity : AppCompatActivity() {
         val isRoot = dir.absolutePath == baseDir.absolutePath
 
         libBackButton.visibility = if (isRoot) View.GONE else View.VISIBLE
-        libHeaderTitle.text = if (isRoot) "My Downloaded Folders" else dir.name
+        libHeaderTitle.text = if (isRoot) getString(R.string.library_title) else dir.name
 
         val children = dir.listFiles()
             ?.filter { it.isDirectory || it.extension.equals("mp4", true) }

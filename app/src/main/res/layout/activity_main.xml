@@ -362,8 +362,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@color/xmas_frosted_nav"
-            app:itemIconTint="@color/xmas_snow_white"
-            app:itemTextColor="@color/xmas_ice_blue"
+            app:itemIconTint="@color/xmas_nav_item"
+            app:itemTextColor="@color/xmas_nav_item"
             app:menu="@menu/bottom_nav_menu" />
 
     </LinearLayout>

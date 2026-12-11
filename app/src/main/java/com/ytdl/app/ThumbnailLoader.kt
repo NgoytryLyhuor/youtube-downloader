@@ -55,12 +55,18 @@ object ThumbnailLoader {
         prevJob?.cancel()
         imageView.setTag(R.id.tag_thumb_url, url)
 
-        if (url.isNullOrBlank() || failedUrls.contains(url)) {
+        if (url.isNullOrBlank()) {
             imageView.setImageResource(R.drawable.ic_thumb_placeholder)
             return
         }
 
-        cache.get(url)?.let {
+        val thumbUrl = url
+        if (failedUrls.contains(thumbUrl)) {
+            imageView.setImageResource(R.drawable.ic_thumb_placeholder)
+            return
+        }
+
+        cache.get(thumbUrl)?.let {
             imageView.setImageBitmap(it)
             return
         }
@@ -68,15 +74,15 @@ object ThumbnailLoader {
         imageView.setImageResource(R.drawable.bg_thumb_placeholder)
         val job = scope.launch {
             try {
-                val bmp = withContext(Dispatchers.IO) { fetchBitmap(url) }
+                val bmp = withContext(Dispatchers.IO) { fetchBitmap(thumbUrl) }
                 if (bmp != null) {
-                    cache.put(url, bmp)
-                    if (imageView.getTag(R.id.tag_thumb_url) == url) {
+                    cache.put(thumbUrl, bmp)
+                    if (imageView.getTag(R.id.tag_thumb_url) == thumbUrl) {
                         imageView.setImageBitmap(bmp)
                     }
                 } else {
-                    rememberFailure(url)
-                    if (imageView.getTag(R.id.tag_thumb_url) == url) {
+                    rememberFailure(thumbUrl)
+                    if (imageView.getTag(R.id.tag_thumb_url) == thumbUrl) {
                         imageView.setImageResource(R.drawable.ic_thumb_placeholder)
                     }
                 }
