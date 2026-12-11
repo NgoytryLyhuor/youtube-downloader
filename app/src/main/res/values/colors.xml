@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="xmas_night_deep">#071324</color>
+    <color name="xmas_night_mid">#0F2744</color>
+    <color name="xmas_night_light">#183B5E</color>
+    <color name="xmas_frosted_card">#D6122942</color>
+    <color name="xmas_frosted_card_selected">#E01A3B5C</color>
+    <color name="xmas_frosted_input">#E60B1A2B</color>
+    <color name="xmas_frosted_nav">#EE0B1829</color>
+    <color name="xmas_ice_border">#7A4A7BA7</color>
+    <color name="xmas_cranberry">#E63946</color>
+    <color name="xmas_cranberry_dark">#B91C2C</color>
+    <color name="xmas_pine">#388E5C</color>
+    <color name="xmas_pine_dark">#245D41</color>
+    <color name="xmas_gold">#F4C95D</color>
+    <color name="xmas_ice_blue">#A8DADC</color>
+    <color name="xmas_snow_white">#F8FAFC</color>
+    <color name="xmas_text_muted">#94A3B8</color>
+</resources>

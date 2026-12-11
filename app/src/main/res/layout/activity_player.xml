@@ -4,7 +4,7 @@
     android:id="@+id/playerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000"
+    android:background="#060D15"
     android:keepScreenOn="true">
 
     <androidx.media3.ui.PlayerView
@@ -49,16 +49,18 @@
 
         <Button
             android:id="@+id/btnNextVideo"
-            style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:layout_marginStart="8dp"
+            android:background="@drawable/bg_btn_cranberry"
             android:minWidth="0dp"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="12dp"
             android:text="Next &gt;&gt;"
-            android:textColor="#FFFFFF"
+            android:textAllCaps="false"
+            android:textColor="@color/xmas_snow_white"
             android:textSize="12sp"
-            android:visibility="gone" />
+            android:visibility="gone"
+            app:backgroundTint="@null" />
     </LinearLayout>
 
     <!-- 2x Speed Hold Badge -->
@@ -68,12 +70,12 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal"
         android:layout_marginTop="56dp"
-        android:background="#AA000000"
+        android:background="@drawable/bg_frosted_pill"
         android:paddingHorizontal="14dp"
         android:paddingVertical="6dp"
-        android:text="2x Speed >>"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp"
+        android:text="❄ 2x Speed &gt;&gt;"
+        android:textColor="@color/xmas_gold"
+        android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />
 

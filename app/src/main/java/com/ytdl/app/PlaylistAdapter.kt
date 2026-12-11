@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
@@ -31,7 +32,9 @@ class PlaylistAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_video, parent, false)
-        return ViewHolder(view)
+        return ViewHolder(view).also {
+            ThumbnailLoader.applyRoundedCorners(it.thumbnail, 8f)
+        }
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
@@ -40,6 +43,7 @@ class PlaylistAdapter(
         holder.checkBox.isChecked = item.isSelected
         holder.titleText.text = "[${item.index}] ${item.title}"
         holder.durationText.text = item.duration
+        ThumbnailLoader.loadRemote(holder.thumbnail, item.thumbnailUrl)
 
         holder.itemView.setOnClickListener {
             item.isSelected = !item.isSelected
@@ -56,6 +60,7 @@ class PlaylistAdapter(
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val checkBox: CheckBox = view.findViewById(R.id.itemCheckBox)
+        val thumbnail: ImageView = view.findViewById(R.id.itemThumbnail)
         val titleText: TextView = view.findViewById(R.id.itemTitle)
         val durationText: TextView = view.findViewById(R.id.itemDuration)
     }

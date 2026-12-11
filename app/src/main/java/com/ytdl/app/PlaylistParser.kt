@@ -7,6 +7,7 @@ data class VideoItem(
     val title: String,
     val url: String,
     val duration: String,
+    val thumbnailUrl: String? = null,
     var isSelected: Boolean = true
 )
 
@@ -97,7 +98,8 @@ object PlaylistParser {
                     }
                     formatDuration(dur)
                 }
-                items.add(VideoItem(index = idx, title = title, url = url, duration = durStr))
+                val thumbUrl = resolveThumbnailUrl(entry, url)
+                items.add(VideoItem(index = idx, title = title, url = url, duration = durStr, thumbnailUrl = thumbUrl))
             }
             val playlistTitle = json.optString("title").ifBlank { "Playlist" }
             return InspectResult(isPlaylist = true, title = playlistTitle, items = items)
@@ -110,10 +112,11 @@ object PlaylistParser {
         } else {
             null
         }
+        val thumbUrl = resolveThumbnailUrl(json, url)
         return InspectResult(
             isPlaylist = false,
             title = title,
-            items = listOf(VideoItem(index = 1, title = title, url = url, duration = formatDuration(dur)))
+            items = listOf(VideoItem(index = 1, title = title, url = url, duration = formatDuration(dur), thumbnailUrl = thumbUrl))
         )
     }
 
@@ -122,5 +125,33 @@ object PlaylistParser {
         if (rawUrl.startsWith("http")) return rawUrl
         val id = entry.optString("id").ifBlank { rawUrl }
         return if (id.isNotBlank()) "https://www.youtube.com/watch?v=$id" else null
+    }
+
+    private fun resolveThumbnailUrl(json: JSONObject, videoUrl: String): String? {
+        val direct = json.optString("thumbnail").trim()
+        if (direct.startsWith("http")) return direct
+
+        val thumbs = json.optJSONArray("thumbnails")
+        if (thumbs != null && thumbs.length() > 0) {
+            for (i in thumbs.length() - 1 downTo 0) {
+                val u = thumbs.optJSONObject(i)?.optString("url")?.trim()
+                if (!u.isNullOrBlank() && u.startsWith("http")) return u
+            }
+        }
+
+        val idFromJson = json.optString("id").trim()
+        val ytId = when {
+            idFromJson.matches(Regex("[A-Za-z0-9_-]{11}")) -> idFromJson
+            else -> extractYouTubeId(videoUrl)
+        }
+        return ytId?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }
+    }
+
+    private fun extractYouTubeId(url: String): String? {
+        val vParam = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)?.groupValues?.getOrNull(1)
+        if (vParam != null) return vParam
+        val short = Regex("youtu\\.be/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.getOrNull(1)
+        if (short != null) return short
+        return Regex("/shorts/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.getOrNull(1)
     }
 }

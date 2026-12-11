@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Spinner
@@ -39,7 +40,9 @@ import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var rootContainer: LinearLayout
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var xmasSnowBg: XmasSnowBackgroundView
+    private lateinit var mainContentColumn: LinearLayout
     private lateinit var downloadTab: LinearLayout
     private lateinit var libraryTab: LinearLayout
     private lateinit var bottomNav: BottomNavigationView
@@ -104,14 +107,17 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         rootContainer = findViewById(R.id.rootContainer)
+        xmasSnowBg = findViewById(R.id.xmasSnowBg)
+        mainContentColumn = findViewById(R.id.mainContentColumn)
         downloadTab = findViewById(R.id.downloadTab)
         libraryTab = findViewById(R.id.libraryTab)
         bottomNav = findViewById(R.id.bottomNav)
 
-        // Responsive edge-to-edge padding for OPPO Find X6 (punch-hole status bar & gesture bar)
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+        // Responsive edge-to-edge padding while keeping snow/lights full-bleed
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, 0)
+            xmasSnowBg.setPadding(0, bars.top, 0, 0)
+            mainContentColumn.setPadding(bars.left, bars.top, bars.right, 0)
             bottomNav.setPadding(0, 0, 0, bars.bottom)
             insets
         }
