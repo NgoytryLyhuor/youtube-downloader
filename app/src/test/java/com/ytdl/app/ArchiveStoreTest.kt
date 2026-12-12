@@ -2,6 +2,7 @@ package com.ytdl.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,42 +32,65 @@ class ArchiveStoreTest {
     }
 
     @Test
+    fun archiveFile_isOutsideDownloadFolderAndUniquePerFolder() {
+        val root = tempFolder.newFolder("archives")
+        val playlists = tempFolder.newFolder("base")
+        val first = File(playlists, "Stranded Deep")
+        val second = File(playlists, "Another Playlist")
+
+        val firstArchive = ArchiveStore.archiveFile(root, first)
+        val secondArchive = ArchiveStore.archiveFile(root, second)
+
+        assertEquals(root, firstArchive.parentFile)
+        assertTrue(firstArchive.name.endsWith(".txt"))
+        assertNotEquals(firstArchive.name, secondArchive.name)
+        // The public download folder must never contain the archive: Android hides dot-files
+        // and yt-dlp would fail with PermissionError on Android 11+.
+        assertFalse(File(first, ".downloaded.txt").exists())
+    }
+
+    @Test
     fun readIds_readsExistingArchive() {
+        val root = tempFolder.newFolder("archives")
         val dir = tempFolder.newFolder("playlist")
-        File(dir, ArchiveStore.ARCHIVE_FILE_NAME).writeText(
+        ArchiveStore.archiveFile(root, dir).writeText(
             "youtube aaaaaaaaaaa\n# a comment\nyoutube bbbbbbbbbbb\n"
         )
 
-        val ids = ArchiveStore.readIds(dir)
+        val ids = ArchiveStore.readIds(root, dir)
 
         assertEquals(setOf("aaaaaaaaaaa", "bbbbbbbbbbb"), ids)
-        assertTrue(ArchiveStore.isArchived(dir, "aaaaaaaaaaa"))
-        assertFalse(ArchiveStore.isArchived(dir, "ccccccccccc"))
-        assertFalse(ArchiveStore.isArchived(dir, null))
+        assertTrue(ArchiveStore.isArchived(root, dir, "aaaaaaaaaaa"))
+        assertFalse(ArchiveStore.isArchived(root, dir, "ccccccccccc"))
+        assertFalse(ArchiveStore.isArchived(root, dir, null))
     }
 
     @Test
     fun readIds_missingArchiveIsEmpty() {
+        val root = tempFolder.newFolder("archives")
         val dir = tempFolder.newFolder("empty")
-        assertTrue(ArchiveStore.readIds(dir).isEmpty())
+        assertTrue(ArchiveStore.readIds(root, dir).isEmpty())
     }
 
     @Test
-    fun clearAll_removesEveryArchiveRecursively() {
+    fun clearAll_removesEveryArchiveAndKeepsOtherFiles() {
+        val root = tempFolder.newFolder("archives")
         val base = tempFolder.newFolder("base")
-        val playlist = File(base, "Playlist").apply { mkdirs() }
-        val single = File(base, "Single").apply { mkdirs() }
-        File(base, ArchiveStore.ARCHIVE_FILE_NAME).writeText("youtube aaaaaaaaaaa\n")
-        File(playlist, ArchiveStore.ARCHIVE_FILE_NAME).writeText("youtube bbbbbbbbbbb\n")
-        File(single, ArchiveStore.ARCHIVE_FILE_NAME).writeText("youtube ccccccccccc\n")
-        File(single, "video.mp4").writeText("keep me")
+        val playlist = File(base, "Playlist")
+        val single = File(base, "Single")
+        ArchiveStore.archiveFile(root, base).writeText("youtube aaaaaaaaaaa\n")
+        ArchiveStore.archiveFile(root, playlist).writeText("youtube bbbbbbbbbbb\n")
+        ArchiveStore.archiveFile(root, single).writeText("youtube ccccccccccc\n")
+        File(root, "notes.txt").writeText("also an archive candidate")
+        File(root, "keep.bin").writeText("keep me")
 
-        val removed = ArchiveStore.clearAll(base)
+        val removed = ArchiveStore.clearAll(root)
 
-        assertEquals(3, removed)
-        assertFalse(File(base, ArchiveStore.ARCHIVE_FILE_NAME).exists())
-        assertFalse(File(playlist, ArchiveStore.ARCHIVE_FILE_NAME).exists())
-        assertFalse(File(single, ArchiveStore.ARCHIVE_FILE_NAME).exists())
-        assertTrue(File(single, "video.mp4").exists())
+        assertEquals(4, removed)
+        assertFalse(ArchiveStore.archiveFile(root, base).exists())
+        assertFalse(ArchiveStore.archiveFile(root, playlist).exists())
+        assertFalse(ArchiveStore.archiveFile(root, single).exists())
+        assertFalse(File(root, "notes.txt").exists())
+        assertTrue(File(root, "keep.bin").exists())
     }
 }

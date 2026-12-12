@@ -153,12 +153,23 @@ class DownloadService : Service() {
         val finishedCount = AtomicInteger(0)
         val lastNotificationAt = AtomicLong(0L)
         val total = items.size
-        val archivePath = ArchiveStore.archiveFile(targetDir).absolutePath
+        val archiveDir = ArchiveStore.archiveDir(this@DownloadService)
+        val archiveFile = ArchiveStore.archiveFile(archiveDir, targetDir)
+        val archiveWritable = runCatching {
+            archiveFile.parentFile?.mkdirs()
+            if (!archiveFile.exists()) archiveFile.writeText("")
+            archiveFile.appendText("")
+        }.isSuccess
+        val archivePath = if (archiveWritable) archiveFile.absolutePath else ""
         val ytdlpVersion = runCatching { YoutubeDL.getInstance().version(this@DownloadService) }.getOrNull()
 
         DownloadLog.logDeviceInfo(this@DownloadService, ytdlpVersion)
         DownloadLog.log("Run: items=$total playlist=$isPlaylist quality=$quality target=${targetDir.absolutePath}")
-        DownloadLog.log("Run: format=$formatSelector archive=$archivePath")
+        if (archiveWritable) {
+            DownloadLog.log("Run: format=$formatSelector archive=$archivePath")
+        } else {
+            DownloadLog.log("Run: format=$formatSelector archive=DISABLED (not writable: ${archiveFile.absolutePath})")
+        }
 
         // Per-video state for the list. Merge with the previous map so a Retry only
         // changes the retried row instead of clearing the rows that already finished.
@@ -173,7 +184,7 @@ class DownloadService : Service() {
         }
 
         // Skip videos that are already recorded in this folder's yt-dlp archive.
-        val archivedIds = ArchiveStore.readIds(targetDir)
+        val archivedIds = ArchiveStore.readIds(archiveDir, targetDir)
         val pending = ArrayList<DownloadTaskItem>(total)
         val skipped = ArrayList<DownloadTaskItem>()
         for (item in items) {
@@ -425,14 +436,20 @@ class DownloadService : Service() {
     }
 
     private fun rootCauseMessage(t: Throwable): String {
-        var current: Throwable? = t
-        var lastMeaningful = t.message.orEmpty()
-        while (current != null) {
-            val msg = current.message?.trim().orEmpty()
-            if (msg.isNotEmpty()) lastMeaningful = msg
-            current = current.cause
+        val messages = generateSequence(t) { it.cause }
+            .mapNotNull { it.message?.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        val lines = messages
+            .flatMap { it.lineSequence().map(String::trim).toList() }
+            .filter { it.isNotEmpty() }
+        // yt-dlp puts the real failure after the traceback, but the library also glues
+        // unrelated warnings (for example "yt-dlp is older than 90 days") into the message.
+        // Prefer the last line that actually names an error.
+        val errorLine = lines.lastOrNull {
+            it.contains("error", ignoreCase = true) || it.contains("exception", ignoreCase = true)
         }
-        return lastMeaningful.lineSequence().firstOrNull()?.trim().orEmpty().take(300)
+        return (errorLine ?: lines.lastOrNull() ?: "").take(300)
     }
 
     private fun executeDownload(
@@ -455,7 +472,11 @@ class DownloadService : Service() {
             addOption("--fragment-retries", "20")
             addOption("--socket-timeout", "20")
             // Remembers finished videos per folder so re-downloading a playlist skips them.
-            addOption("--download-archive", archivePath)
+            // Only passed when the app-private archive file was writable; otherwise downloads
+            // must not be blocked by a broken archive.
+            if (archivePath.isNotBlank()) {
+                addOption("--download-archive", archivePath)
+            }
             if (useAria2) {
                 // No --external-downloader-args here: youtubedl-android appends its own
                 // aria2c args (--ca-certificate) after ours, and yt-dlp keeps only the last

@@ -457,7 +457,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Marks videos that are already in the folder's download archive with a status chip. */
     private fun previewArchivedItems(result: InspectResult) {
-        val archived = ArchiveStore.readIds(targetDirFor(result))
+        val archived = ArchiveStore.readIds(ArchiveStore.archiveDir(this), targetDirFor(result))
         val states = HashMap<Int, ItemState>()
         for (item in result.items) {
             val id = YouTubeUrl.videoId(item.url)
@@ -553,7 +553,7 @@ class MainActivity : AppCompatActivity() {
                     "Your files are not deleted."
             )
             .setPositiveButton("Clear") { _, _ ->
-                val removed = ArchiveStore.clearAll(getBaseDownloadDir())
+                val removed = ArchiveStore.clearAll(ArchiveStore.archiveDir(this@MainActivity))
                 DownloadStateHolder.updateItems(emptyMap())
                 currentResult?.let { previewArchivedItems(it) }
                 Toast.makeText(this, "History cleared ($removed folder(s))", Toast.LENGTH_SHORT).show()

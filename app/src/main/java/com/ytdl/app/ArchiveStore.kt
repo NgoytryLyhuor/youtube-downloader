@@ -1,18 +1,48 @@
 package com.ytdl.app
 
+import android.content.Context
 import java.io.File
+import java.util.Locale
 
 /**
- * Helpers for yt-dlp's download archive. The archive lives inside each download
- * folder as `.downloaded.txt` and holds one `youtube <video-id>` line per finished
- * video, exactly like yt-dlp writes it. Keeping it per folder means re-downloading a
- * playlist skips the videos that are already there, without touching other folders.
+ * Helpers for yt-dlp's download archive. The archive holds one `youtube <video-id>` line per
+ * finished video, exactly like yt-dlp writes it. One archive per download folder means
+ * re-downloading a playlist skips the videos that are already there, without touching other
+ * folders.
+ *
+ * The archives live in the app's private storage (`files/download-archives/`), NOT inside
+ * `Download/YouTubeDownloader/`. Android 11+ hides dot-files such as `.downloaded.txt` from
+ * apps in shared storage, so keeping the archive there made yt-dlp fail with
+ * `PermissionError: [Errno 13] Permission denied` before downloading anything.
  */
 object ArchiveStore {
-    const val ARCHIVE_FILE_NAME = ".downloaded.txt"
     private const val EXTRACTOR = "youtube"
+    private const val ARCHIVE_DIR_NAME = "download-archives"
+    private const val MAX_NAME_LENGTH = 40
 
-    fun archiveFile(targetDir: File): File = File(targetDir, ARCHIVE_FILE_NAME)
+    /** Per-app directory that stores all folder archives. Always writable by the app. */
+    fun archiveDir(context: Context): File =
+        File(context.filesDir, ARCHIVE_DIR_NAME).apply { if (!exists()) mkdirs() }
+
+    /** Archive file for one download folder; the name stays readable and unique per path. */
+    fun archiveFile(archiveRoot: File, targetDir: File): File {
+        if (!archiveRoot.exists()) archiveRoot.mkdirs()
+        return File(archiveRoot, archiveKey(targetDir) + ".txt")
+    }
+
+    fun archiveKey(targetDir: File): String {
+        val readable = targetDir.name
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('_', '.')
+            .take(MAX_NAME_LENGTH)
+            .ifBlank { "videos" }
+        val hash = targetDir.absolutePath
+            .lowercase(Locale.US)
+            .hashCode()
+            .toUInt()
+            .toString(16)
+        return "$readable-$hash"
+    }
 
     fun formatLine(videoId: String): String = "$EXTRACTOR $videoId"
 
@@ -28,23 +58,23 @@ object ArchiveStore {
         return if (extractor.equals(EXTRACTOR, ignoreCase = true)) id else null
     }
 
-    fun readIds(targetDir: File): Set<String> {
-        val file = archiveFile(targetDir)
+    fun readIds(archiveRoot: File, targetDir: File): Set<String> {
+        val file = archiveFile(archiveRoot, targetDir)
         if (!file.isFile) return emptySet()
         return runCatching {
             file.readLines().mapNotNull { parseId(it) }.toSet()
         }.getOrDefault(emptySet())
     }
 
-    fun isArchived(targetDir: File, videoId: String?): Boolean =
-        videoId != null && videoId in readIds(targetDir)
+    fun isArchived(archiveRoot: File, targetDir: File, videoId: String?): Boolean =
+        videoId != null && videoId in readIds(archiveRoot, targetDir)
 
-    /** Deletes every download archive below [baseDir]; returns how many files were removed. */
-    fun clearAll(baseDir: File): Int {
-        if (!baseDir.isDirectory) return 0
+    /** Deletes every download archive; returns how many files were removed. */
+    fun clearAll(archiveRoot: File): Int {
+        val files = archiveRoot.listFiles() ?: return 0
         var removed = 0
-        baseDir.walkTopDown().forEach { file ->
-            if (file.isFile && file.name == ARCHIVE_FILE_NAME && file.delete()) {
+        files.forEach { file ->
+            if (file.isFile && file.extension.equals("txt", ignoreCase = true) && file.delete()) {
                 removed++
             }
         }
