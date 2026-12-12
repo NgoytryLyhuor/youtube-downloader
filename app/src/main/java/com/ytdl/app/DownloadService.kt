@@ -85,6 +85,7 @@ class DownloadService : Service() {
         // 2 workers roughly doubles throughput without starving the phone.
         private const val MAX_PARALLEL_PLAYLIST_DOWNLOADS = 2
         private const val NOTIFICATION_INTERVAL_MS = 800L
+        private const val MEBIBYTE = 1024L * 1024L
 
         fun start(
             context: Context,
@@ -361,6 +362,11 @@ class DownloadService : Service() {
             "%(title)s.%(ext)s"
         }
 
+        // A previous failed attempt can leave a preallocated .fNNN stream file that looks
+        // complete to yt-dlp (HTTP 416) and a broken .aria2 control file. Start clean so a
+        // retry can never get stuck in that state.
+        clearStalePartials(targetDir, item, isPlaylist, total)
+
         return try {
             executeDownload(
                 item = item,
@@ -420,18 +426,27 @@ class DownloadService : Service() {
     ) {
         val prefix = if (isPlaylist) "%02d - ".format(item.index) else null
         val titleHint = item.title.take(24)
+        var removed = 0
+        var bytes = 0L
         targetDir.listFiles()?.forEach { file ->
-            val lower = file.name.lowercase()
-            val isPartial = lower.endsWith(".part") || lower.endsWith(".ytdl") || lower.endsWith(".aria2")
-            if (!isPartial) return@forEach
-            val matches = if (prefix != null) {
-                file.name.startsWith(prefix)
-            } else {
-                titleHint.length >= 4 && file.name.contains(titleHint, ignoreCase = true)
+            if (!file.isFile) return@forEach
+            if (!DownloadArtifacts.isStaleArtifact(file.name)) return@forEach
+            if (!DownloadArtifacts.belongsToItem(file.name, prefix, titleHint)) return@forEach
+            // Intermediate stream files can be huge (a preallocated 1080p file is >1.5 GB),
+            // so log them individually to make the exported log useful.
+            val size = file.length()
+            if (file.delete()) {
+                removed++
+                bytes += size
+                DownloadLog.log(
+                    "CLEAN [${item.index}/$total] removed stale ${file.name} (${size / MEBIBYTE} MB)"
+                )
             }
-            if (matches && file.delete()) {
-                DownloadLog.log("CLEAN [${item.index}/$total] removed stale ${file.name}")
-            }
+        }
+        if (removed > 0) {
+            DownloadLog.log(
+                "CLEAN [${item.index}/$total] $removed stale file(s), ${bytes / MEBIBYTE} MB freed"
+            )
         }
     }
 
@@ -471,6 +486,11 @@ class DownloadService : Service() {
             addOption("--retries", "10")
             addOption("--fragment-retries", "20")
             addOption("--socket-timeout", "20")
+            // Never resume from files left by an earlier failed attempt. A preallocated
+            // stream file looks complete to yt-dlp and yields HTTP 416, and a broken .aria2
+            // control file makes aria2 abort immediately. This also makes aria2 drop its
+            // stale control file. It implies --no-continue.
+            addOption("--force-overwrites")
             // Remembers finished videos per folder so re-downloading a playlist skips them.
             // Only passed when the app-private archive file was writable; otherwise downloads
             // must not be blocked by a broken archive.
