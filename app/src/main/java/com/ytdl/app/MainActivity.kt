@@ -457,6 +457,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         DownloadStateHolder.updateItems(states)
+        // Apply directly too: StateFlow does not emit when the new map equals the old one
+        // (for example re-fetching the same playlist), but the freshly rebuilt list has
+        // no chips yet.
+        recyclerView.post { adapter.submitStates(states) }
     }
 
     private fun checkPermissionAndDownload() {
