@@ -376,6 +376,10 @@ class MainActivity : AppCompatActivity() {
         val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
         val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url) })
         DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality)
+        // Disable the button immediately so a fast double tap cannot start two download
+        // services that would race and write the same files.
+        progressBar.progress = 0
+        setBusy(true, "Starting $selectedQuality download...")
     }
 
     private fun updateYtDlp() {

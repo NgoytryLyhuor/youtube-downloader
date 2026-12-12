@@ -23,7 +23,8 @@ An ad-free Android app built with **Kotlin**, **youtubedl-android** (`yt-dlp` + 
 - **1-Tap `Paste` Button:** Paste links from your clipboard with one tap.
 - **Single Video & Playlist Selection:** Load any video or playlist with **`Fetch Info`**, preview thumbnails & durations, and check/uncheck individual videos or use **`Select All` / `Clear`**.
 - **Quality Selector:** Choose **`1080p`**, **`720p`**, **`2K (1440p)`**, or **`Best`** (merged cleanly into `.mp4` via `ffmpeg`).
-- **8-Connection Turbo Speed (`aria2c`):** Multi-connection downloading + 4 concurrent fragments + automatic retries for fast downloads.
+- **Turbo Playlist Speed:** Playlist downloads run **2 videos at a time** (each with `aria2c` multi-connection), with a native `yt-dlp` retry if YouTube blocks the fast path.
+- **Multi-Connection Single Videos (`aria2c`):** Up to 16 parallel connections per file, 8 concurrent fragments for DASH/HLS, and automatic retries for fast, resilient downloads.
 - **Background Downloads (Screen-Off Safe):** Runs in a Foreground Service with a live notification so long livestreams and playlists keep downloading when your screen is locked.
 - **1-Tap `Update` Button:** Updates the built-in `yt-dlp` engine inside the app if YouTube changes its API.
 
