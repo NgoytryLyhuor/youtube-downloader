@@ -101,6 +101,7 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
     private var lastFrameNanos = 0L
     private var elapsedSec = 0f
     private var isAnimating = false
+    private var snowEnabled = true
 
     private val frameRunnable = object : Runnable {
         override fun run() {
@@ -137,12 +138,28 @@ class XmasSnowBackgroundView @JvmOverloads constructor(
     }
 
     private fun startAnimationLoop() {
+        if (!snowEnabled) return
         if (isAnimating || !isAttachedToWindow || windowVisibility != VISIBLE || visibility != VISIBLE) {
             return
         }
         isAnimating = true
         lastFrameNanos = 0L
         postOnAnimation(frameRunnable)
+    }
+
+    /**
+     * Battery saver toggle. Disabling freezes the scene (no 60 fps loop) while keeping
+     * the drawn winter background visible; enabling resumes right where it stopped.
+     */
+    fun setSnowEnabled(enabled: Boolean) {
+        if (snowEnabled == enabled) return
+        snowEnabled = enabled
+        if (enabled) {
+            startAnimationLoop()
+        } else {
+            stopAnimationLoop()
+            invalidate()
+        }
     }
 
     private fun stopAnimationLoop() {

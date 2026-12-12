@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -15,14 +17,15 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,6 +37,8 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -45,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mainContentColumn: LinearLayout
     private lateinit var downloadTab: LinearLayout
     private lateinit var libraryTab: LinearLayout
+    private lateinit var settingsTab: ScrollView
     private lateinit var bottomNav: BottomNavigationView
 
     // Download tab views
@@ -70,11 +76,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libEmptyText: TextView
     private lateinit var libraryRecyclerView: RecyclerView
 
+    // Settings tab views
+    private lateinit var wifiOnlySwitch: SwitchCompat
+    private lateinit var pipSwitch: SwitchCompat
+    private lateinit var batterySaverSwitch: SwitchCompat
+    private lateinit var clearHistoryButton: Button
+
     private lateinit var adapter: PlaylistAdapter
     private lateinit var libraryAdapter: LibraryAdapter
     private var currentResult: InspectResult? = null
     private var activeJob: Job? = null
     private var currentLibraryDir: File? = null
+
+    private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -135,6 +149,15 @@ class MainActivity : AppCompatActivity() {
         return dir
     }
 
+    private fun targetDirFor(result: InspectResult): File {
+        val baseDir = getBaseDownloadDir()
+        return if (result.isPlaylist) {
+            File(baseDir, PlaylistParser.sanitizeFilename(result.title))
+        } else {
+            baseDir
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -145,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         mainContentColumn = findViewById(R.id.mainContentColumn)
         downloadTab = findViewById(R.id.downloadTab)
         libraryTab = findViewById(R.id.libraryTab)
+        settingsTab = findViewById(R.id.settingsTab)
         bottomNav = findViewById(R.id.bottomNav)
 
         // Responsive edge-to-edge padding while keeping snow/lights full-bleed
@@ -185,14 +209,23 @@ class MainActivity : AppCompatActivity() {
         libEmptyText = findViewById(R.id.libEmptyText)
         libraryRecyclerView = findViewById(R.id.libraryRecyclerView)
 
-        adapter = PlaylistAdapter { selectedCount ->
-            downloadButton.isEnabled = selectedCount > 0
-            downloadButton.text = if (selectedCount > 0) {
-                "Download $selectedCount Video(s)"
-            } else {
-                "Select at least 1 video"
-            }
-        }
+        // Settings tab bindings
+        wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch)
+        pipSwitch = findViewById(R.id.pipSwitch)
+        batterySaverSwitch = findViewById(R.id.batterySaverSwitch)
+        clearHistoryButton = findViewById(R.id.clearHistoryButton)
+
+        adapter = PlaylistAdapter(
+            onSelectionChanged = { selectedCount ->
+                downloadButton.isEnabled = selectedCount > 0
+                downloadButton.text = if (selectedCount > 0) {
+                    "Download $selectedCount Video(s)"
+                } else {
+                    "Select at least 1 video"
+                }
+            },
+            onRetry = { item -> retryItem(item) }
+        )
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
 
@@ -219,17 +252,27 @@ class MainActivity : AppCompatActivity() {
         libBackButton.setOnClickListener { loadLibraryDir(getBaseDownloadDir()) }
         libRefreshButton.setOnClickListener { loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir()) }
 
+        bindSettings()
+
         bottomNav.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_download -> {
                     downloadTab.visibility = View.VISIBLE
                     libraryTab.visibility = View.GONE
+                    settingsTab.visibility = View.GONE
                     true
                 }
                 R.id.nav_library -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.VISIBLE
+                    settingsTab.visibility = View.GONE
                     openLibrary()
+                    true
+                }
+                R.id.nav_settings -> {
+                    downloadTab.visibility = View.GONE
+                    libraryTab.visibility = View.GONE
+                    settingsTab.visibility = View.VISIBLE
                     true
                 }
                 else -> false
@@ -237,10 +280,37 @@ class MainActivity : AppCompatActivity() {
         }
 
         observeDownloadState()
+
+        if (savedInstanceState == null) {
+            handleSharedLink(intent)
+        }
+    }
+
+    private fun bindSettings() {
+        wifiOnlySwitch.isChecked = AppSettings.wifiOnly(this)
+        wifiOnlySwitch.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setWifiOnly(this, checked)
+        }
+
+        val pipSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        pipSwitch.isEnabled = pipSupported
+        pipSwitch.isChecked = pipSupported && AppSettings.pipEnabled(this)
+        pipSwitch.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setPipEnabled(this, checked)
+        }
+
+        batterySaverSwitch.isChecked = AppSettings.batterySaver(this)
+        xmasSnowBg.setSnowEnabled(!batterySaverSwitch.isChecked)
+        batterySaverSwitch.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setBatterySaver(this, checked)
+            xmasSnowBg.setSnowEnabled(!checked)
+        }
+
+        clearHistoryButton.setOnClickListener { confirmClearHistory() }
     }
 
     private fun observeDownloadState() {
-        CoroutineScope(Dispatchers.Main).launch {
+        uiScope.launch {
             DownloadStateHolder.state.collect { state ->
                 if (state.statusText.isNotBlank()) {
                     progressBar.isIndeterminate = false
@@ -248,6 +318,39 @@ class MainActivity : AppCompatActivity() {
                     setBusy(state.isRunning, state.statusText)
                 }
             }
+        }
+        uiScope.launch {
+            DownloadStateHolder.itemStates.collect { states ->
+                // Defer rebinds to the next frame so notifyItemChanged never runs
+                // while the RecyclerView is computing a layout.
+                recyclerView.post { adapter.submitStates(states) }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedLink(intent)
+    }
+
+    /** Handles "Share → YouTube 1080p Downloader" and YouTube links opened with the app. */
+    private fun handleSharedLink(intent: Intent?) {
+        val rawText = when (intent?.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        } ?: return
+
+        val url = YouTubeUrl.extractFirst(rawText) ?: return
+        urlInput.setText(url)
+        urlInput.setSelection(url.length)
+        bottomNav.selectedItemId = R.id.nav_download
+
+        if (DownloadStateHolder.state.value.isRunning) {
+            Toast.makeText(this, "Link pasted. A download is already running.", Toast.LENGTH_SHORT).show()
+        } else {
+            inspectUrl()
         }
     }
 
@@ -332,6 +435,7 @@ class MainActivity : AppCompatActivity() {
                     playlistControls.visibility = View.VISIBLE
                     qualityRow.visibility = View.VISIBLE
                     downloadButton.visibility = View.VISIBLE
+                    previewArchivedItems(result)
                     setBusy(false, "Ready. Tap Download to save to Downloads/YouTubeDownloader.")
                 }
             } catch (e: Exception) {
@@ -340,6 +444,19 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Marks videos that are already in the folder's download archive with a status chip. */
+    private fun previewArchivedItems(result: InspectResult) {
+        val archived = ArchiveStore.readIds(targetDirFor(result))
+        val states = HashMap<Int, ItemState>()
+        for (item in result.items) {
+            val id = YouTubeUrl.videoId(item.url)
+            if (id != null && id in archived) {
+                states[item.index] = ItemState(ItemStatus.SKIPPED)
+            }
+        }
+        DownloadStateHolder.updateItems(states)
     }
 
     private fun checkPermissionAndDownload() {
@@ -360,19 +477,33 @@ class MainActivity : AppCompatActivity() {
         startDownload()
     }
 
+    private fun isOnWifi(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val capabilities = cm.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
     private fun startDownload() {
+        if (AppSettings.wifiOnly(this) && !isOnWifi()) {
+            AlertDialog.Builder(this)
+                .setTitle("Wi-Fi only is ON")
+                .setMessage("You're on mobile data. Download anyway?")
+                .setPositiveButton("Download anyway") { _, _ -> startDownloadConfirmed() }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        startDownloadConfirmed()
+    }
+
+    private fun startDownloadConfirmed() {
         val result = currentResult ?: return
         val selected = adapter.selectedItems()
         if (selected.isEmpty()) return
 
-        val baseDir = getBaseDownloadDir()
-        val targetDir = if (result.isPlaylist) {
-            File(baseDir, PlaylistParser.sanitizeFilename(result.title))
-        } else {
-            baseDir
-        }
-        targetDir.mkdirs()
-
+        val targetDir = targetDirFor(result).apply { mkdirs() }
         val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
         val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url) })
         DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality)
@@ -380,6 +511,42 @@ class MainActivity : AppCompatActivity() {
         // services that would race and write the same files.
         progressBar.progress = 0
         setBusy(true, "Starting $selectedQuality download...")
+    }
+
+    private fun retryItem(item: VideoItem) {
+        if (DownloadStateHolder.state.value.isRunning) {
+            Toast.makeText(this, "A download is already running.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val result = currentResult ?: return
+        val targetDir = targetDirFor(result).apply { mkdirs() }
+        val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
+        DownloadService.start(
+            this,
+            arrayListOf(DownloadTaskItem(item.index, item.title, item.url)),
+            targetDir,
+            result.isPlaylist,
+            selectedQuality
+        )
+        progressBar.progress = 0
+        setBusy(true, "Retrying ${item.title}...")
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(this)
+            .setTitle("Clear download history?")
+            .setMessage(
+                "Videos you already downloaded can be downloaded again. " +
+                    "Your files are not deleted."
+            )
+            .setPositiveButton("Clear") { _, _ ->
+                val removed = ArchiveStore.clearAll(getBaseDownloadDir())
+                DownloadStateHolder.updateItems(emptyMap())
+                currentResult?.let { previewArchivedItems(it) }
+                Toast.makeText(this, "History cleared ($removed folder(s))", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun updateYtDlp() {
@@ -404,5 +571,10 @@ class MainActivity : AppCompatActivity() {
         downloadButton.isEnabled = !busy && adapter.selectedItems().isNotEmpty()
         progressBar.visibility = if (busy) View.VISIBLE else View.GONE
         statusText.text = message
+    }
+
+    override fun onDestroy() {
+        uiScope.cancel()
+        super.onDestroy()
     }
 }

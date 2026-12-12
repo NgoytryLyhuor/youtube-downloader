@@ -1,13 +1,18 @@
 package com.ytdl.app
 
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -41,6 +46,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var playerTopBar: LinearLayout
     private lateinit var playerTitle: TextView
     private lateinit var btnNextVideo: Button
+    private lateinit var btnPip: ImageButton
     private lateinit var speed2xBadge: TextView
     private lateinit var seekBadge: TextView
 
@@ -80,12 +86,19 @@ class PlayerActivity : AppCompatActivity() {
         playerTopBar = findViewById(R.id.playerTopBar)
         playerTitle = findViewById(R.id.playerTitle)
         btnNextVideo = findViewById(R.id.btnNextVideo)
+        btnPip = findViewById(R.id.btnPip)
         speed2xBadge = findViewById(R.id.speed2xBadge)
         seekBadge = findViewById(R.id.seekBadge)
 
         playerTitle.text = title
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         btnNextVideo.setOnClickListener { playNextVideoIfAvailable() }
+
+        val pipAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        val pipEnabled = pipAvailable && AppSettings.pipEnabled(this)
+        btnPip.visibility = if (pipEnabled) View.VISIBLE else View.GONE
+        btnPip.setOnClickListener { enterPipMode() }
 
         ViewCompat.setOnApplyWindowInsetsListener(playerTopBar) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -285,6 +298,44 @@ class PlayerActivity : AppCompatActivity() {
         controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
+    private fun canUsePip(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && AppSettings.pipEnabled(this)
+
+    private fun enterPipMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val exo = player ?: return
+        val videoWidth = exo.videoSize.width
+        val videoHeight = exo.videoSize.height
+        val aspect = if (videoWidth > 0 && videoHeight > 0) {
+            Rational(videoWidth, videoHeight)
+        } else {
+            Rational(16, 9)
+        }
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(aspect)
+            .build()
+        runCatching { enterPictureInPictureMode(params) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Auto-enter PiP when the user presses Home while a video is playing.
+        if (canUsePip() && player?.isPlaying == true) {
+            enterPipMode()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        playerTopBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        speed2xBadge.visibility = View.GONE
+        seekBadge.visibility = View.GONE
+        playerView.useController = !isInPictureInPictureMode
+    }
+
     override fun onPause() {
         super.onPause()
         savePosition()
@@ -292,6 +343,8 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Keep playing inside the floating PiP window instead of pausing it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode) return
         player?.pause()
     }
 

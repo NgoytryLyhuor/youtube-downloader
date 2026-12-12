@@ -61,6 +61,17 @@
             android:textSize="12sp"
             android:visibility="gone"
             app:backgroundTint="@null" />
+
+        <ImageButton
+            android:id="@+id/btnPip"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Picture-in-Picture"
+            android:src="@drawable/ic_pip"
+            android:visibility="gone"
+            app:tint="#FFFFFF" />
     </LinearLayout>
 
     <!-- 2x Speed Hold Badge -->

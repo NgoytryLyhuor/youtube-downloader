@@ -37,6 +37,13 @@ data class DownloadTaskItem(
     val url: String
 ) : Serializable
 
+enum class ItemStatus { QUEUED, DOWNLOADING, RETRYING, DONE, FAILED, SKIPPED }
+
+data class ItemState(
+    val status: ItemStatus = ItemStatus.QUEUED,
+    val percent: Int = 0
+)
+
 data class DownloadProgressState(
     val isRunning: Boolean = false,
     val progress: Int = 0,
@@ -47,8 +54,15 @@ object DownloadStateHolder {
     private val _state = MutableStateFlow(DownloadProgressState())
     val state: StateFlow<DownloadProgressState> = _state
 
+    private val _itemStates = MutableStateFlow<Map<Int, ItemState>>(emptyMap())
+    val itemStates: StateFlow<Map<Int, ItemState>> = _itemStates
+
     fun update(isRunning: Boolean, progress: Int, statusText: String) {
         _state.value = DownloadProgressState(isRunning, progress, statusText)
+    }
+
+    fun updateItems(states: Map<Int, ItemState>) {
+        _itemStates.value = states
     }
 }
 
@@ -138,6 +152,35 @@ class DownloadService : Service() {
         val finishedCount = AtomicInteger(0)
         val lastNotificationAt = AtomicLong(0L)
         val total = items.size
+        val archivePath = ArchiveStore.archiveFile(targetDir).absolutePath
+
+        // Per-video state for the list. Merge with the previous map so a Retry only
+        // changes the retried row instead of clearing the rows that already finished.
+        val itemStates = ConcurrentHashMap<Int, ItemState>()
+        itemStates.putAll(DownloadStateHolder.itemStates.value)
+
+        fun setItemState(index: Int, status: ItemStatus, percent: Int = 0) {
+            val previous = itemStates[index]
+            if (previous?.status == status && previous.percent == percent) return
+            itemStates[index] = ItemState(status, percent)
+            DownloadStateHolder.updateItems(itemStates.toMap())
+        }
+
+        // Skip videos that are already recorded in this folder's yt-dlp archive.
+        val archivedIds = ArchiveStore.readIds(targetDir)
+        val pending = ArrayList<DownloadTaskItem>(total)
+        val skipped = ArrayList<DownloadTaskItem>()
+        for (item in items) {
+            val id = YouTubeUrl.videoId(item.url)
+            if (id != null && id in archivedIds) {
+                skipped.add(item)
+                setItemState(item.index, ItemStatus.SKIPPED)
+            } else {
+                pending.add(item)
+                setItemState(item.index, ItemStatus.QUEUED)
+            }
+        }
+        finishedCount.set(skipped.size)
 
         fun overallProgress(): Int {
             val activeSum = activeProgress.values.sum()
@@ -153,8 +196,18 @@ class DownloadService : Service() {
             }
         }
 
-        val workerCount = if (isPlaylist && total > 1 && !isLowRamDevice()) {
-            minOf(MAX_PARALLEL_PLAYLIST_DOWNLOADS, total)
+        if (pending.isEmpty()) {
+            val message = "All $total selected video(s) are already downloaded."
+            DownloadStateHolder.update(false, 100, message)
+            updateNotification(message, 100, false, ongoing = false)
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_DETACH)
+            stopSelf()
+            return
+        }
+
+        val workerCount = if (isPlaylist && pending.size > 1 && !isLowRamDevice()) {
+            minOf(MAX_PARALLEL_PLAYLIST_DOWNLOADS, pending.size)
         } else {
             1
         }
@@ -163,7 +216,7 @@ class DownloadService : Service() {
         } else {
             "Starting $quality download..."
         }
-        publish(startMsg, 0, true)
+        publish(startMsg, overallProgress(), true)
 
         coroutineScope {
             val nextIndex = AtomicInteger(0)
@@ -171,23 +224,29 @@ class DownloadService : Service() {
                 launch {
                     while (true) {
                         val position = nextIndex.getAndIncrement()
-                        if (position >= total) break
+                        if (position >= pending.size) break
 
-                        val item = items[position]
+                        val item = pending[position]
                         activeProgress[item.index] = 0
+                        setItemState(item.index, ItemStatus.DOWNLOADING, 0)
 
                         val onProgress: (Int, Long) -> Unit = { pct, eta ->
-                            activeProgress[item.index] = pct.coerceIn(0, 100)
+                            val percent = pct.coerceIn(0, 100)
+                            activeProgress[item.index] = percent
+                            setItemState(item.index, ItemStatus.DOWNLOADING, percent)
                             val overall = overallProgress()
                             val etaText = if (eta > 0) " • ETA ${eta}s" else ""
                             publish(
-                                "[${item.index}/$total] ${item.title}\n$pct%$etaText • Overall $overall%",
+                                "[${item.index}/$total] ${item.title}\n$percent%$etaText • Overall $overall%",
                                 overall,
                                 false
                             )
                         }
                         val onMessage: (String) -> Unit = { message ->
                             publish(message, overallProgress(), false)
+                        }
+                        val onRetry: () -> Unit = {
+                            setItemState(item.index, ItemStatus.RETRYING)
                         }
 
                         val succeeded = downloadItem(
@@ -196,12 +255,19 @@ class DownloadService : Service() {
                             targetDir = targetDir,
                             isPlaylist = isPlaylist,
                             total = total,
+                            archivePath = archivePath,
                             onProgress = onProgress,
-                            onMessage = onMessage
+                            onMessage = onMessage,
+                            onRetry = onRetry
                         )
 
                         activeProgress.remove(item.index)
                         finishedCount.incrementAndGet()
+                        setItemState(
+                            item.index,
+                            if (succeeded) ItemStatus.DONE else ItemStatus.FAILED,
+                            if (succeeded) 100 else 0
+                        )
                         if (!succeeded) failed.add(item.title)
 
                         val overall = overallProgress()
@@ -221,10 +287,10 @@ class DownloadService : Service() {
             MediaScannerConnection.scanFile(this@DownloadService, arrayOf(file.absolutePath), null, null)
         }
 
-        val doneMsg = if (failed.isEmpty()) {
-            "Done! Open 'My Folders' tab to watch your ${items.size} video(s)."
-        } else {
-            "Finished with ${failed.size} error(s). Check 'My Folders' tab."
+        val doneMsg = when {
+            failed.isNotEmpty() -> "Finished with ${failed.size} error(s). Check 'My Folders' tab."
+            skipped.isNotEmpty() -> "Done! $total video(s) ready (${skipped.size} already downloaded)."
+            else -> "Done! Open 'My Folders' tab to watch your ${items.size} video(s)."
         }
         DownloadStateHolder.update(false, 100, doneMsg)
         updateNotification(doneMsg, 100, false, ongoing = false)
@@ -245,8 +311,10 @@ class DownloadService : Service() {
         targetDir: File,
         isPlaylist: Boolean,
         total: Int,
+        archivePath: String,
         onProgress: (Int, Long) -> Unit,
-        onMessage: (String) -> Unit
+        onMessage: (String) -> Unit,
+        onRetry: () -> Unit
     ): Boolean {
         val template = if (isPlaylist) {
             "%02d - %%(title)s.%%(ext)s".format(item.index)
@@ -262,6 +330,7 @@ class DownloadService : Service() {
                 template = template,
                 useAria2 = true,
                 total = total,
+                archivePath = archivePath,
                 onProgress = onProgress,
                 onMessage = onMessage
             )
@@ -269,6 +338,7 @@ class DownloadService : Service() {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            onRetry()
             onMessage("Retrying with the native downloader: ${item.title}")
             try {
                 executeDownload(
@@ -278,6 +348,7 @@ class DownloadService : Service() {
                     template = template,
                     useAria2 = false,
                     total = total,
+                    archivePath = archivePath,
                     onProgress = onProgress,
                     onMessage = onMessage
                 )
@@ -297,6 +368,7 @@ class DownloadService : Service() {
         template: String,
         useAria2: Boolean,
         total: Int,
+        archivePath: String,
         onProgress: (Int, Long) -> Unit,
         onMessage: (String) -> Unit
     ) {
@@ -308,6 +380,8 @@ class DownloadService : Service() {
             addOption("--retries", "10")
             addOption("--fragment-retries", "20")
             addOption("--socket-timeout", "20")
+            // Remembers finished videos per folder so re-downloading a playlist skips them.
+            addOption("--download-archive", archivePath)
             if (useAria2) {
                 // No --external-downloader-args here: youtubedl-android appends its own
                 // aria2c args (--ca-certificate) after ours, and yt-dlp keeps only the last

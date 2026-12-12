@@ -3,20 +3,25 @@ package com.ytdl.app
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 class PlaylistAdapter(
-    private val onSelectionChanged: (Int) -> Unit
+    private val onSelectionChanged: (Int) -> Unit,
+    private val onRetry: (VideoItem) -> Unit
 ) : RecyclerView.Adapter<PlaylistAdapter.ViewHolder>() {
 
     private val items = mutableListOf<VideoItem>()
+    private var itemStates: Map<Int, ItemState> = emptyMap()
 
     fun submitList(newItems: List<VideoItem>) {
         items.clear()
         items.addAll(newItems)
+        itemStates = emptyMap()
         notifyDataSetChanged()
         onSelectionChanged(selectedItems().size)
     }
@@ -28,6 +33,18 @@ class PlaylistAdapter(
     }
 
     fun selectedItems(): List<VideoItem> = items.filter { it.isSelected }
+
+    /** Applies the live download status map, rebinding only the rows that changed. */
+    fun submitStates(newStates: Map<Int, ItemState>) {
+        val previous = itemStates
+        itemStates = newStates
+        for (position in items.indices) {
+            val index = items[position].index
+            if (previous[index] != newStates[index]) {
+                notifyItemChanged(position)
+            }
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
@@ -45,6 +62,11 @@ class PlaylistAdapter(
         holder.durationText.text = item.duration
         ThumbnailLoader.loadRemote(holder.thumbnail, item.thumbnailUrl)
 
+        bindStatus(holder, item)
+        bindSelection(holder, item)
+    }
+
+    private fun bindSelection(holder: ViewHolder, item: VideoItem) {
         holder.itemView.setOnClickListener {
             item.isSelected = !item.isSelected
             holder.checkBox.isChecked = item.isSelected
@@ -56,6 +78,48 @@ class PlaylistAdapter(
         }
     }
 
+    private fun bindStatus(holder: ViewHolder, item: VideoItem) {
+        val context = holder.itemView.context
+        val state = itemStates[item.index]
+
+        holder.statusText.visibility = View.GONE
+        holder.progress.visibility = View.GONE
+        holder.retryButton.visibility = View.GONE
+        holder.retryButton.setOnClickListener(null)
+
+        when (state?.status) {
+            ItemStatus.QUEUED -> {
+                showStatus(holder, "Queued", context.getColor(R.color.xmas_text_muted))
+            }
+            ItemStatus.DOWNLOADING -> {
+                showStatus(holder, "${state.percent}%", context.getColor(R.color.xmas_gold))
+                holder.progress.visibility = View.VISIBLE
+                holder.progress.progress = state.percent
+            }
+            ItemStatus.RETRYING -> {
+                showStatus(holder, "Retrying…", context.getColor(R.color.xmas_gold))
+            }
+            ItemStatus.DONE -> {
+                showStatus(holder, "✓ Done", context.getColor(R.color.xmas_pine))
+            }
+            ItemStatus.FAILED -> {
+                showStatus(holder, "Failed", context.getColor(R.color.xmas_cranberry))
+                holder.retryButton.visibility = View.VISIBLE
+                holder.retryButton.setOnClickListener { onRetry(item) }
+            }
+            ItemStatus.SKIPPED -> {
+                showStatus(holder, "Already downloaded", context.getColor(R.color.xmas_ice_blue))
+            }
+            null -> Unit
+        }
+    }
+
+    private fun showStatus(holder: ViewHolder, text: String, color: Int) {
+        holder.statusText.text = text
+        holder.statusText.setTextColor(color)
+        holder.statusText.visibility = View.VISIBLE
+    }
+
     override fun getItemCount(): Int = items.size
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -63,5 +127,8 @@ class PlaylistAdapter(
         val thumbnail: ImageView = view.findViewById(R.id.itemThumbnail)
         val titleText: TextView = view.findViewById(R.id.itemTitle)
         val durationText: TextView = view.findViewById(R.id.itemDuration)
+        val statusText: TextView = view.findViewById(R.id.itemStatus)
+        val progress: ProgressBar = view.findViewById(R.id.itemProgress)
+        val retryButton: Button = view.findViewById(R.id.itemRetry)
     }
 }
