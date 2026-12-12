@@ -80,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var wifiOnlySwitch: SwitchCompat
     private lateinit var pipSwitch: SwitchCompat
     private lateinit var batterySaverSwitch: SwitchCompat
+    private lateinit var exportLogButton: Button
+    private lateinit var viewLogButton: Button
     private lateinit var clearHistoryButton: Button
 
     private lateinit var adapter: PlaylistAdapter
@@ -213,6 +215,8 @@ class MainActivity : AppCompatActivity() {
         wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch)
         pipSwitch = findViewById(R.id.pipSwitch)
         batterySaverSwitch = findViewById(R.id.batterySaverSwitch)
+        exportLogButton = findViewById(R.id.exportLogButton)
+        viewLogButton = findViewById(R.id.viewLogButton)
         clearHistoryButton = findViewById(R.id.clearHistoryButton)
 
         adapter = PlaylistAdapter(
@@ -306,6 +310,8 @@ class MainActivity : AppCompatActivity() {
             xmasSnowBg.setSnowEnabled(!checked)
         }
 
+        exportLogButton.setOnClickListener { exportDownloadLog() }
+        viewLogButton.setOnClickListener { showDownloadLog() }
         clearHistoryButton.setOnClickListener { confirmClearHistory() }
     }
 
@@ -413,6 +419,7 @@ class MainActivity : AppCompatActivity() {
         playlistControls.visibility = View.GONE
         qualityRow.visibility = View.GONE
         downloadButton.visibility = View.GONE
+        DownloadLog.log("FETCH url=$url")
 
         activeJob = CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -423,6 +430,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val response = YoutubeDL.getInstance().execute(request, null, null)
                 val result = PlaylistParser.parseInspectJson(response.out, url)
+                DownloadLog.log("FETCH ok playlist=${result.isPlaylist} items=${result.items.size} title=${result.title}")
 
                 withContext(Dispatchers.Main) {
                     currentResult = result
@@ -439,6 +447,7 @@ class MainActivity : AppCompatActivity() {
                     setBusy(false, "Ready. Tap Download to save to Downloads/YouTubeDownloader.")
                 }
             } catch (e: Exception) {
+                DownloadLog.logError("FETCH failed", e.message ?: "Failed to inspect URL", e)
                 withContext(Dispatchers.Main) {
                     setBusy(false, "Error: ${e.message ?: "Failed to inspect URL"}")
                 }
@@ -553,15 +562,68 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun exportDownloadLog() {
+        try {
+            val file = DownloadLog.export(this)
+            if (file == null) {
+                Toast.makeText(this, "Could not write the log file.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "YouTube Downloader download log")
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Download log saved to: ${file.absolutePath}"
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "Save / share download log"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not export log: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showDownloadLog() {
+        val padding = (16 * resources.displayMetrics.density).toInt()
+        val logView = TextView(this).apply {
+            text = DownloadLog.snapshot(maxLines = 500)
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 11f
+            setTextIsSelectable(true)
+            setPadding(padding, padding, padding, padding)
+        }
+        val scroll = ScrollView(this).apply { addView(logView) }
+        AlertDialog.Builder(this)
+            .setTitle("Download log (last 500 lines)")
+            .setView(scroll)
+            .setPositiveButton("Save / share") { _, _ -> exportDownloadLog() }
+            .setNeutralButton("Clear") { _, _ ->
+                DownloadLog.clear()
+                Toast.makeText(this, "Download log cleared", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun updateYtDlp() {
         setBusy(true, "Updating yt-dlp engine...")
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val status = YoutubeDL.getInstance().updateYoutubeDL(this@MainActivity)
+                DownloadLog.log("UPDATE yt-dlp status=$status")
+                DownloadLog.log("UPDATE yt-dlp version=${runCatching { YoutubeDL.getInstance().version(this@MainActivity) }.getOrNull()}")
                 withContext(Dispatchers.Main) {
                     setBusy(false, "yt-dlp update status: $status")
                 }
             } catch (e: Exception) {
+                DownloadLog.logError("UPDATE failed", e.message ?: "update failed", e)
                 withContext(Dispatchers.Main) {
                     setBusy(false, "Update failed: ${e.message}")
                 }

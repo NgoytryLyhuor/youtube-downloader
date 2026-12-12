@@ -39,6 +39,7 @@ An ad-free Android app built with **Kotlin**, **youtubedl-android** (`yt-dlp` + 
 - **Wi-Fi only:** Blocks downloads on mobile data and asks before continuing.
 - **Picture-in-Picture:** Keeps the video playing in a floating window when you press Home (Android 8+).
 - **Battery saver:** Pauses the animated snow to save battery.
+- **Download log:** Every run writes a compact log (device, yt-dlp version, per-video start/error/retry result) to `Download/YouTubeDownloader/download-log.txt`. Tap **View download log** to read it in the app, or **Save / share download log** to send the `.txt` file anywhere (no adb needed).
 - **Clear download history:** Makes already-downloaded videos downloadable again without deleting any files.
 
 ### Built-in YouTube-Style Player (`Xmas Cinema Mode`)

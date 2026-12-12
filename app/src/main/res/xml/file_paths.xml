@@ -3,4 +3,10 @@
     <external-path
         name="downloads"
         path="Download/YouTubeDownloader/" />
+    <external-files-path
+        name="app_logs"
+        path="logs/" />
+    <files-path
+        name="internal_logs"
+        path="logs/" />
 </paths>

@@ -97,13 +97,16 @@ class PlaylistAdapter(
                 holder.progress.progress = state.percent
             }
             ItemStatus.RETRYING -> {
-                showStatus(holder, "Retrying…", context.getColor(R.color.xmas_gold))
+                val msg = state.message.ifBlank { "Retrying…" }
+                showStatus(holder, msg, context.getColor(R.color.xmas_gold))
             }
             ItemStatus.DONE -> {
                 showStatus(holder, "✓ Done", context.getColor(R.color.xmas_pine))
             }
             ItemStatus.FAILED -> {
-                showStatus(holder, "Failed", context.getColor(R.color.xmas_cranberry))
+                val short = state.message.ifBlank { "Download failed" }
+                val label = if (short.length > 70) short.take(67) + "..." else short
+                showStatus(holder, "Failed: $label", context.getColor(R.color.xmas_cranberry))
                 holder.retryButton.visibility = View.VISIBLE
                 holder.retryButton.setOnClickListener { onRetry(item) }
             }

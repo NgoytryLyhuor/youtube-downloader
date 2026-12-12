@@ -511,10 +511,36 @@
                     </LinearLayout>
 
                     <Button
-                        android:id="@+id/clearHistoryButton"
+                        android:id="@+id/exportLogButton"
                         android:layout_width="match_parent"
                         android:layout_height="46dp"
                         android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_btn_pine"
+                        android:text="@string/settings_export_log"
+                        android:textAllCaps="false"
+                        android:textColor="@color/xmas_snow_white"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@null" />
+
+                    <Button
+                        android:id="@+id/viewLogButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_frosted_pill"
+                        android:text="@string/settings_view_log"
+                        android:textAllCaps="false"
+                        android:textColor="@color/xmas_snow_white"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@null" />
+
+                    <Button
+                        android:id="@+id/clearHistoryButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
                         android:background="@drawable/bg_btn_cranberry"
                         android:text="@string/settings_clear_history"
                         android:textAllCaps="false"

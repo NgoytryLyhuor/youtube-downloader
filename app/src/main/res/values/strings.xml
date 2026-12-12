@@ -26,4 +26,6 @@
     <string name="settings_battery">Battery saver</string>
     <string name="settings_battery_desc">Pause the snow animation</string>
     <string name="settings_clear_history">🗑 Clear download history</string>
+    <string name="settings_export_log">📄 Save / share download log</string>
+    <string name="settings_view_log">📋 View download log</string>
 </resources>

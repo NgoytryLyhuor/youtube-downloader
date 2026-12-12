@@ -41,7 +41,8 @@ enum class ItemStatus { QUEUED, DOWNLOADING, RETRYING, DONE, FAILED, SKIPPED }
 
 data class ItemState(
     val status: ItemStatus = ItemStatus.QUEUED,
-    val percent: Int = 0
+    val percent: Int = 0,
+    val message: String = ""
 )
 
 data class DownloadProgressState(
@@ -153,16 +154,21 @@ class DownloadService : Service() {
         val lastNotificationAt = AtomicLong(0L)
         val total = items.size
         val archivePath = ArchiveStore.archiveFile(targetDir).absolutePath
+        val ytdlpVersion = runCatching { YoutubeDL.getInstance().version(this@DownloadService) }.getOrNull()
+
+        DownloadLog.logDeviceInfo(this@DownloadService, ytdlpVersion)
+        DownloadLog.log("Run: items=$total playlist=$isPlaylist quality=$quality target=${targetDir.absolutePath}")
+        DownloadLog.log("Run: format=$formatSelector archive=$archivePath")
 
         // Per-video state for the list. Merge with the previous map so a Retry only
         // changes the retried row instead of clearing the rows that already finished.
         val itemStates = ConcurrentHashMap<Int, ItemState>()
         itemStates.putAll(DownloadStateHolder.itemStates.value)
 
-        fun setItemState(index: Int, status: ItemStatus, percent: Int = 0) {
+        fun setItemState(index: Int, status: ItemStatus, percent: Int = 0, message: String = "") {
             val previous = itemStates[index]
-            if (previous?.status == status && previous.percent == percent) return
-            itemStates[index] = ItemState(status, percent)
+            if (previous?.status == status && previous.percent == percent && previous.message == message) return
+            itemStates[index] = ItemState(status, percent, message)
             DownloadStateHolder.updateItems(itemStates.toMap())
         }
 
@@ -174,7 +180,8 @@ class DownloadService : Service() {
             val id = YouTubeUrl.videoId(item.url)
             if (id != null && id in archivedIds) {
                 skipped.add(item)
-                setItemState(item.index, ItemStatus.SKIPPED)
+                setItemState(item.index, ItemStatus.SKIPPED, 0, "Already downloaded")
+                DownloadLog.log("SKIP [${item.index}/$total] ${item.title} ($id) already in archive")
             } else {
                 pending.add(item)
                 setItemState(item.index, ItemStatus.QUEUED)
@@ -198,6 +205,8 @@ class DownloadService : Service() {
 
         if (pending.isEmpty()) {
             val message = "All $total selected video(s) are already downloaded."
+            DownloadLog.log("Run finished: nothing to download (all skipped)")
+            DownloadLog.export(this@DownloadService)
             DownloadStateHolder.update(false, 100, message)
             updateNotification(message, 100, false, ongoing = false)
             releaseWakeLock()
@@ -235,21 +244,25 @@ class DownloadService : Service() {
                             activeProgress[item.index] = percent
                             setItemState(item.index, ItemStatus.DOWNLOADING, percent)
                             val overall = overallProgress()
-                            val etaText = if (eta > 0) " • ETA ${eta}s" else ""
+                            val etaText = if (eta > 0) " - ETA ${eta}s" else ""
                             publish(
-                                "[${item.index}/$total] ${item.title}\n$percent%$etaText • Overall $overall%",
+                                "[${item.index}/$total] ${item.title}\n$percent%$etaText - Overall $overall%",
                                 overall,
                                 false
                             )
                         }
                         val onMessage: (String) -> Unit = { message ->
+                            DownloadLog.log("MSG [${item.index}/$total] $message")
                             publish(message, overallProgress(), false)
                         }
                         val onRetry: () -> Unit = {
-                            setItemState(item.index, ItemStatus.RETRYING)
+                            setItemState(item.index, ItemStatus.RETRYING, 0, "Retrying with native downloader...")
                         }
 
-                        val succeeded = downloadItem(
+                        DownloadLog.log("START [${item.index}/$total] title=${item.title}")
+                        DownloadLog.log("START [${item.index}/$total] url=${item.url}")
+
+                        val result = downloadItem(
                             item = item,
                             formatSelector = formatSelector,
                             targetDir = targetDir,
@@ -263,19 +276,29 @@ class DownloadService : Service() {
 
                         activeProgress.remove(item.index)
                         finishedCount.incrementAndGet()
+                        val finalMessage = when {
+                            result.success -> "Saved"
+                            else -> result.error.ifBlank { "Download failed" }
+                        }
                         setItemState(
                             item.index,
-                            if (succeeded) ItemStatus.DONE else ItemStatus.FAILED,
-                            if (succeeded) 100 else 0
+                            if (result.success) ItemStatus.DONE else ItemStatus.FAILED,
+                            if (result.success) 100 else 0,
+                            finalMessage
                         )
-                        if (!succeeded) failed.add(item.title)
+                        if (result.success) {
+                            DownloadLog.log("DONE  [${item.index}/$total] ${item.title}")
+                        } else {
+                            DownloadLog.log("FAIL  [${item.index}/$total] ${item.title} :: ${result.error}")
+                            failed.add(item.title)
+                        }
 
                         val overall = overallProgress()
                         val done = finishedCount.get()
-                        val message = if (succeeded) {
-                            "✅ Finished: ${item.title}\n$done of $total done ($overall%)"
+                        val message = if (result.success) {
+                            "Finished: ${item.title}\n$done of $total done ($overall%)"
                         } else {
-                            "⚠️ Failed: ${item.title}\n$done of $total done ($overall%)"
+                            "Failed: ${item.title}\n$done of $total done ($overall%)"
                         }
                         publish(message, overall, false)
                     }
@@ -288,10 +311,13 @@ class DownloadService : Service() {
         }
 
         val doneMsg = when {
-            failed.isNotEmpty() -> "Finished with ${failed.size} error(s). Check 'My Folders' tab."
+            failed.isNotEmpty() -> "Finished with ${failed.size} error(s). Open Settings -> Save download log and share it."
             skipped.isNotEmpty() -> "Done! $total video(s) ready (${skipped.size} already downloaded)."
             else -> "Done! Open 'My Folders' tab to watch your ${items.size} video(s)."
         }
+        DownloadLog.log("Run finished: ${items.size - failed.size - skipped.size} ok, ${failed.size} failed, ${skipped.size} skipped")
+        DownloadLog.export(this@DownloadService)
+
         DownloadStateHolder.update(false, 100, doneMsg)
         updateNotification(doneMsg, 100, false, ongoing = false)
 
@@ -300,10 +326,12 @@ class DownloadService : Service() {
         stopSelf()
     }
 
+    private data class DownloadAttemptResult(val success: Boolean, val error: String = "")
+
     /**
      * Downloads one item. aria2c is the fast path; if YouTube rejects it (403/429, TLS, aria2
      * startup failure), the same item is retried once with yt-dlp's native downloader instead of
-     * failing the video outright.
+     * failing the video outright. The returned error is logged and shown in the UI.
      */
     private fun downloadItem(
         item: DownloadTaskItem,
@@ -315,7 +343,7 @@ class DownloadService : Service() {
         onProgress: (Int, Long) -> Unit,
         onMessage: (String) -> Unit,
         onRetry: () -> Unit
-    ): Boolean {
+    ): DownloadAttemptResult {
         val template = if (isPlaylist) {
             "%02d - %%(title)s.%%(ext)s".format(item.index)
         } else {
@@ -334,10 +362,16 @@ class DownloadService : Service() {
                 onProgress = onProgress,
                 onMessage = onMessage
             )
-            true
+            DownloadAttemptResult(true)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            val firstError = rootCauseMessage(e)
+            DownloadLog.logError("FAIL-ARIA2 [${item.index}/$total]", firstError, e)
+            // aria2 can leave a corrupt .part/.aria2 control file. If the native retry resumes
+            // from it, the same video fails again on every retry. Remove this item's leftovers
+            // first so the second attempt starts clean.
+            clearStalePartials(targetDir, item, isPlaylist, total)
             onRetry()
             onMessage("Retrying with the native downloader: ${item.title}")
             try {
@@ -352,13 +386,53 @@ class DownloadService : Service() {
                     onProgress = onProgress,
                     onMessage = onMessage
                 )
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
+                DownloadLog.log("RECOVERED [${item.index}/$total] native downloader succeeded after aria2 failure")
+                DownloadAttemptResult(true)
+            } catch (e2: CancellationException) {
+                throw e2
+            } catch (e2: Exception) {
+                val secondError = rootCauseMessage(e2)
+                DownloadLog.logError("FAIL-NATIVE [${item.index}/$total]", secondError, e2)
+                // Leave no broken partial behind so the user's Retry starts from scratch.
+                clearStalePartials(targetDir, item, isPlaylist, total)
+                DownloadAttemptResult(false, secondError.ifBlank { firstError })
             }
         }
+    }
+
+    /** Deletes failed/partial download files belonging to one item (playlist prefix or title). */
+    private fun clearStalePartials(
+        targetDir: File,
+        item: DownloadTaskItem,
+        isPlaylist: Boolean,
+        total: Int
+    ) {
+        val prefix = if (isPlaylist) "%02d - ".format(item.index) else null
+        val titleHint = item.title.take(24)
+        targetDir.listFiles()?.forEach { file ->
+            val lower = file.name.lowercase()
+            val isPartial = lower.endsWith(".part") || lower.endsWith(".ytdl") || lower.endsWith(".aria2")
+            if (!isPartial) return@forEach
+            val matches = if (prefix != null) {
+                file.name.startsWith(prefix)
+            } else {
+                titleHint.length >= 4 && file.name.contains(titleHint, ignoreCase = true)
+            }
+            if (matches && file.delete()) {
+                DownloadLog.log("CLEAN [${item.index}/$total] removed stale ${file.name}")
+            }
+        }
+    }
+
+    private fun rootCauseMessage(t: Throwable): String {
+        var current: Throwable? = t
+        var lastMeaningful = t.message.orEmpty()
+        while (current != null) {
+            val msg = current.message?.trim().orEmpty()
+            if (msg.isNotEmpty()) lastMeaningful = msg
+            current = current.cause
+        }
+        return lastMeaningful.lineSequence().firstOrNull()?.trim().orEmpty().take(300)
     }
 
     private fun executeDownload(
