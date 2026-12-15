@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Typography Styles -->
+    <style name="TextAppearance.FlowSave.ScreenTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">@dimen/text_screen_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/flow_text_primary</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <style name="TextAppearance.FlowSave.Subtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">@dimen/text_meta</item>
+        <item name="android:textColor">@color/flow_text_muted</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <style name="TextAppearance.FlowSave.SectionHeader" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">@dimen/text_section_header</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/flow_primary</item>
+        <item name="android:letterSpacing">0.03</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <style name="TextAppearance.FlowSave.CardTitle" parent="TextAppearance.Material3.TitleSmall">
+        <item name="android:textSize">@dimen/text_card_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/flow_text_primary</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <style name="TextAppearance.FlowSave.Body" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textColor">@color/flow_text_secondary</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <style name="TextAppearance.FlowSave.Meta" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">@dimen/text_meta</item>
+        <item name="android:textColor">@color/flow_text_muted</item>
+        <item name="android:includeFontPadding">true</item>
+    </style>
+
+    <!-- Reusable Widget Styles -->
+    <style name="Widget.FlowSave.Button.Primary" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_btn_cranberry</item>
+        <item name="android:minHeight">@dimen/btn_primary_min_height</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingHorizontal">@dimen/space_lg</item>
+        <item name="android:paddingVertical">@dimen/space_xs</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">@dimen/text_card_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.FlowSave.Button.Secondary" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_btn_pine</item>
+        <item name="android:minHeight">@dimen/btn_primary_min_height</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingHorizontal">@dimen/space_lg</item>
+        <item name="android:paddingVertical">@dimen/space_xs</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">@dimen/text_card_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.FlowSave.Button.Pill" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_frosted_pill</item>
+        <item name="android:minHeight">@dimen/btn_compact_min_height</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingHorizontal">@dimen/space_md</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/flow_text_primary</item>
+        <item name="android:textSize">@dimen/text_button</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.FlowSave.Button.DangerOutline" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/bg_btn_danger_outline</item>
+        <item name="android:minHeight">@dimen/btn_compact_min_height</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingHorizontal">@dimen/space_md</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/flow_danger</item>
+        <item name="android:textSize">@dimen/text_button</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+</resources>

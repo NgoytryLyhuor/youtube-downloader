@@ -1,19 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="flow_bg_deep">#F3F5FB</color>
+    <color name="flow_bg_deep">#F4F6FC</color>
     <color name="flow_bg_mid">#FFFFFF</color>
-    <color name="flow_bg_light">#E5E9F4</color>
-    <color name="flow_card">#E6FFFFFF</color>
-    <color name="flow_card_selected">#F2E7ECFA</color>
-    <color name="flow_input_bg">#F2ECF0F9</color>
-    <color name="flow_nav_bg">#F5FFFFFF</color>
-    <color name="flow_border">#668A98B8</color>
-    <color name="flow_primary">#6848E8</color>
-    <color name="flow_primary_dark">#4E31C4</color>
-    <color name="flow_secondary">#0FA886</color>
-    <color name="flow_secondary_dark">#0B7D64</color>
-    <color name="flow_accent_warm">#C97A18</color>
-    <color name="flow_text_secondary">#414D6A</color>
-    <color name="flow_text_primary">#161B2A</color>
-    <color name="flow_text_muted">#5C6782</color>
+    <color name="flow_bg_light">#E8ECF6</color>
+    <color name="flow_surface_elevated">#F9FAFE</color>
+    <color name="flow_card">#F2FFFFFF</color>
+    <color name="flow_card_selected">#F2E6EAFA</color>
+    <color name="flow_input_bg">#F5EEF1FA</color>
+    <color name="flow_nav_bg">#FAFFFFFF</color>
+    <color name="flow_border">#4D7C8AA8</color>
+    <color name="flow_divider">#266E7C9C</color>
+    <color name="flow_primary">#6244E6</color>
+    <color name="flow_primary_dark">#4A2EC4</color>
+    <color name="flow_primary_tint">#1A6244E6</color>
+    <color name="flow_secondary">#0D9F7E</color>
+    <color name="flow_secondary_dark">#097A60</color>
+    <color name="flow_accent_warm">#C27312</color>
+    <color name="flow_danger">#D93848</color>
+    <color name="flow_danger_bg">#1AD93848</color>
+    <color name="flow_text_secondary">#3E4A66</color>
+    <color name="flow_text_primary">#141926</color>
+    <color name="flow_text_muted">#5A6580</color>
 </resources>

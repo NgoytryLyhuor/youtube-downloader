@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 4dp Baseline Spacing Scale -->
+    <dimen name="space_xxs">4dp</dimen>
+    <dimen name="space_xs">8dp</dimen>
+    <dimen name="space_sm">10dp</dimen>
+    <dimen name="space_md">12dp</dimen>
+    <dimen name="space_lg">16dp</dimen>
+    <dimen name="space_xl">20dp</dimen>
+    <dimen name="space_xxl">24dp</dimen>
+
+    <!-- Screen & Card Padding -->
+    <dimen name="screen_padding_h">14dp</dimen>
+    <dimen name="screen_padding_top">12dp</dimen>
+    <dimen name="screen_padding_bottom">8dp</dimen>
+    <dimen name="card_padding">12dp</dimen>
+    <dimen name="list_card_padding_h">10dp</dimen>
+    <dimen name="list_card_padding_v">8dp</dimen>
+
+    <!-- Corner Radii -->
+    <dimen name="radius_thumb">8dp</dimen>
+    <dimen name="radius_input">10dp</dimen>
+    <dimen name="radius_item">12dp</dimen>
+    <dimen name="radius_card">14dp</dimen>
+    <dimen name="radius_pill">18dp</dimen>
+
+    <!-- Component Dimensions -->
+    <dimen name="btn_primary_min_height">42dp</dimen>
+    <dimen name="btn_compact_min_height">36dp</dimen>
+    <dimen name="btn_inline_min_height">34dp</dimen>
+    <dimen name="touch_target_min">44dp</dimen>
+    <dimen name="input_min_height">40dp</dimen>
+    <dimen name="thumb_width">76dp</dimen>
+    <dimen name="thumb_height">43dp</dimen>
+    <dimen name="header_logo_size">36dp</dimen>
+    <dimen name="nav_icon_size">20dp</dimen>
+
+    <!-- Typography Scale -->
+    <dimen name="text_screen_title">18sp</dimen>
+    <dimen name="text_section_header">12sp</dimen>
+    <dimen name="text_card_title">13sp</dimen>
+    <dimen name="text_body">13sp</dimen>
+    <dimen name="text_button">12sp</dimen>
+    <dimen name="text_meta">11sp</dimen>
+    <dimen name="text_badge">10sp</dimen>
+</resources>
