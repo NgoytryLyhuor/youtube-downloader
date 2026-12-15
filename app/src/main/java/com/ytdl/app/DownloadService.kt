@@ -31,6 +31,7 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.ConcurrentSkipListSet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,7 +42,7 @@ data class DownloadTaskItem(
     val thumbnailUrl: String? = null
 ) : Serializable
 
-enum class ItemStatus { QUEUED, DOWNLOADING, RETRYING, DONE, FAILED, SKIPPED }
+enum class ItemStatus { QUEUED, DOWNLOADING, PAUSED, RETRYING, DONE, FAILED, SKIPPED }
 
 data class ItemState(
     val status: ItemStatus = ItemStatus.QUEUED,
@@ -89,6 +90,10 @@ class DownloadService : Service() {
         const val ACTION_RESUME = "com.ytdl.app.action.RESUME"
         const val ACTION_CANCEL = "com.ytdl.app.action.CANCEL"
         const val ACTION_RETRY_ALL = "com.ytdl.app.action.RETRY_ALL"
+        const val ACTION_PAUSE_ITEM = "com.ytdl.app.action.PAUSE_ITEM"
+        const val ACTION_RESUME_ITEM = "com.ytdl.app.action.RESUME_ITEM"
+        const val ACTION_CANCEL_ITEM = "com.ytdl.app.action.CANCEL_ITEM"
+        const val EXTRA_ITEM_INDEX = "extra_item_index"
         private const val PREFS = "download_queue"
         private const val KEY_RUN = "run"
 
@@ -133,6 +138,8 @@ class DownloadService : Service() {
     @Volatile private var lastTargetDir: File? = null
     @Volatile private var lastPlaylist = false
     @Volatile private var lastQuality = "1080p"
+    private val pausedItems = ConcurrentSkipListSet<Int>()
+    private val cancelledItems = ConcurrentSkipListSet<Int>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -159,6 +166,24 @@ class DownloadService : Service() {
             ACTION_PAUSE -> { paused = true; publishPaused(); return START_STICKY }
             ACTION_RESUME -> { paused = false; DownloadStateHolder.update(true, DownloadStateHolder.state.value.progress, "Resuming download..."); return START_STICKY }
             ACTION_CANCEL -> { cancelled = true; activeJob?.cancel(); clearPersistedRun(); return START_NOT_STICKY }
+            ACTION_PAUSE_ITEM -> {
+                intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
+                    pausedItems.add(index)
+                    updateItemStatus(index, ItemStatus.PAUSED)
+                }
+                return START_STICKY
+            }
+            ACTION_RESUME_ITEM -> {
+                intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
+                    pausedItems.remove(index)
+                    updateItemStatus(index, ItemStatus.DOWNLOADING)
+                }
+                return START_STICKY
+            }
+            ACTION_CANCEL_ITEM -> {
+                intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { cancelledItems.add(it) }
+                return START_STICKY
+            }
             ACTION_RETRY_ALL -> {
                 if (activeJob?.isActive == true) return START_STICKY
                 val retryItems = lastItems.filter { item ->
@@ -196,9 +221,19 @@ class DownloadService : Service() {
         return START_STICKY
     }
 
+    private fun updateItemStatus(index: Int, status: ItemStatus) {
+        val current = DownloadStateHolder.itemStates.value[index] ?: return
+        val updated = DownloadStateHolder.itemStates.value.toMutableMap()
+        updated[index] = current.copy(status = status)
+        DownloadStateHolder.updateItems(updated)
+        persistStates(ConcurrentHashMap(updated))
+    }
+
     private fun startRun(items: List<DownloadTaskItem>, targetDir: File, isPlaylist: Boolean, quality: String) {
         cancelled = false
         paused = false
+        pausedItems.clear()
+        cancelledItems.clear()
         lastItems = items.toList()
         lastTargetDir = targetDir
         lastPlaylist = isPlaylist
@@ -324,13 +359,22 @@ class DownloadService : Service() {
                         if (position >= pending.size) break
 
                         val item = pending[position]
+                        while (item.index in pausedItems && !cancelled && item.index !in cancelledItems) kotlinx.coroutines.yield()
+                        if (cancelled || item.index in cancelledItems) {
+                            setItemState(item.index, ItemStatus.SKIPPED, 0, "Cancelled", thumbnailUrl = item.thumbnailUrl)
+                            continue
+                        }
                         activeProgress[item.index] = 0
                         setItemState(item.index, ItemStatus.DOWNLOADING, 0, thumbnailUrl = item.thumbnailUrl)
 
                         val onProgress: (Int, Long) -> Unit = { pct, eta ->
+                            if (item.index in cancelledItems) throw CancellationException("Item cancelled")
+                            while (item.index in pausedItems && !cancelled && item.index !in cancelledItems) {
+                                Thread.yield()
+                            }
                             val percent = pct.coerceIn(0, 100)
                             activeProgress[item.index] = percent
-                            val speedText = if (eta > 0) "" else ""
+                            val speedText = itemStates[item.index]?.speed.orEmpty()
                             setItemState(item.index, ItemStatus.DOWNLOADING, percent, speed = speedText, etaSeconds = eta)
                             val overall = overallProgress()
                             val etaText = if (eta > 0) " - ETA ${eta}s" else ""
@@ -342,6 +386,13 @@ class DownloadService : Service() {
                         }
                         val onMessage: (String) -> Unit = { message ->
                             DownloadLog.log("MSG [${item.index}/$total] $message")
+                            val speed = Regex("(?i)(?:at|speed[: ])\\s*([0-9.]+\\s*(?:KiB/s|MiB/s|GiB/s|KB/s|MB/s))").find(message)?.groupValues?.get(1).orEmpty()
+                            if (speed.isNotBlank()) {
+                                val current = itemStates[item.index]
+                                if (current != null) {
+                                    setItemState(item.index, current.status, current.percent, current.message, speed, current.etaSeconds, current.thumbnailUrl)
+                                }
+                            }
                             publish(message, overallProgress(), false)
                         }
                         val onRetry: () -> Unit = {

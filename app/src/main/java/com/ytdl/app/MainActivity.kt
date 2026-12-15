@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderQueue(states: Map<Int, ItemState>) {
         queueItems.removeAllViews()
-        val active = states.filterValues { it.status == ItemStatus.QUEUED || it.status == ItemStatus.DOWNLOADING || it.status == ItemStatus.RETRYING || it.status == ItemStatus.FAILED }
+        val active = states
         queueEmptyText.visibility = if (active.isEmpty()) View.VISIBLE else View.GONE
         queueSummary.text = if (active.isEmpty()) "Nothing is waiting right now" else "${active.size} item(s) in your queue"
         active.toSortedMap().forEach { (index, state) ->
@@ -397,7 +397,8 @@ class MainActivity : AppCompatActivity() {
             }
             val status = TextView(this).apply {
                 val eta = state.etaSeconds.takeIf { it > 0 }?.let { " · ETA ${it}s" } ?: ""
-                text = "${state.status.name.lowercase().replace('_', ' ')} · ${state.percent}%$eta${state.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
+                val speed = state.speed.ifBlank { "—" }
+                text = "${state.status.name.lowercase().replace('_', ' ')} · ${state.percent}% · $speed$eta${state.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
                 setTextColor(getColor(R.color.xmas_text_muted))
                 textSize = 12f
             }
@@ -411,12 +412,45 @@ class MainActivity : AppCompatActivity() {
                 details.addView(progress)
             }
             card.addView(details)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(90, -2).also { it.marginStart = 8 }
+            }
+            val pauseResume = Button(this).apply {
+                text = if (state.status == ItemStatus.DOWNLOADING) "Pause" else "Resume"
+                textSize = 11f
+                isAllCaps = false
+                setBackgroundResource(R.drawable.bg_frosted_pill)
+                setTextColor(getColor(R.color.xmas_snow_white))
+                setOnClickListener {
+                    val action = if (state.status == ItemStatus.DOWNLOADING) DownloadService.ACTION_PAUSE_ITEM else DownloadService.ACTION_RESUME_ITEM
+                    sendQueueItemAction(action, index)
+                }
+            }
+            val cancel = Button(this).apply {
+                text = "Cancel"
+                textSize = 11f
+                isAllCaps = false
+                setBackgroundResource(R.drawable.bg_frosted_pill)
+                setTextColor(getColor(R.color.xmas_snow_white))
+                setOnClickListener { sendQueueItemAction(DownloadService.ACTION_CANCEL_ITEM, index) }
+            }
+            actions.addView(pauseResume)
+            actions.addView(cancel)
+            card.addView(actions)
             queueItems.addView(card)
         }
     }
 
     private fun sendQueueAction(action: String) {
         startService(Intent(this, DownloadService::class.java).setAction(action))
+    }
+
+    private fun sendQueueItemAction(action: String, index: Int) {
+        startService(Intent(this, DownloadService::class.java).apply {
+            setAction(action)
+            putExtra(DownloadService.EXTRA_ITEM_INDEX, index)
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
