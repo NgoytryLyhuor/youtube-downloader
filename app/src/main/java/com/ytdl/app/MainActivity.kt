@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         if (granted) {
             startDownload()
         } else {
-            Toast.makeText(this, "Storage permission is required to save videos", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.storage_permission_save), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -151,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         if (!granted) {
             Toast.makeText(
                 this,
-                "Storage permission is needed to open videos saved before the last install",
+                getString(R.string.storage_permission_old),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -327,7 +327,7 @@ class MainActivity : AppCompatActivity() {
         libraryAdapter = LibraryAdapter(
             onItemClick = { file ->
                 if (!file.exists()) {
-                    Toast.makeText(this, "This file is no longer available.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.file_unavailable), Toast.LENGTH_SHORT).show()
                     loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
                 } else if (file.isDirectory) {
                     loadLibraryDir(file)
@@ -592,12 +592,12 @@ class MainActivity : AppCompatActivity() {
         if (state.status == ItemStatus.DOWNLOADING || state.status == ItemStatus.RETRYING) {
             val label = state.title.ifBlank { getString(R.string.queue_video_fallback, index) }
             AlertDialog.Builder(this)
-                .setTitle("Cancel download?")
-                .setMessage("Stop downloading '$label'?")
-                .setPositiveButton("Cancel download") { _, _ ->
+                .setTitle(R.string.cancel_download_title)
+                .setMessage(getString(R.string.stop_downloading, label))
+                .setPositiveButton(R.string.cancel_download) { _, _ ->
                     sendQueueItemAction(DownloadService.ACTION_CANCEL_ITEM, index)
                 }
-                .setNegativeButton("Keep", null)
+                .setNegativeButton(R.string.keep, null)
                 .show()
         } else {
             sendQueueItemAction(DownloadService.ACTION_CANCEL_ITEM, index)
@@ -606,12 +606,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmCancelAll() {
         AlertDialog.Builder(this)
-            .setTitle("Cancel all downloads?")
-            .setMessage("Stop all active and waiting downloads in your queue?")
-            .setPositiveButton("Cancel all") { _, _ ->
+            .setTitle(R.string.cancel_all_downloads_title)
+            .setMessage(R.string.stop_all_downloads)
+            .setPositiveButton(R.string.cancel_all) { _, _ ->
                 sendQueueAction(DownloadService.ACTION_CANCEL)
             }
-            .setNegativeButton("Keep", null)
+            .setNegativeButton(R.string.keep, null)
             .show()
     }
 
@@ -646,7 +646,7 @@ class MainActivity : AppCompatActivity() {
         bottomNav.selectedItemId = R.id.nav_download
 
         if (DownloadStateHolder.state.value.isRunning) {
-            Toast.makeText(this, "Link pasted. A download is already running.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
         } else {
             inspectUrl()
         }
@@ -741,7 +741,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showLibraryActions(anchor: View, file: File) {
         if (!file.exists()) {
-            Toast.makeText(this, "This file is no longer available.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.file_unavailable), Toast.LENGTH_SHORT).show()
             loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
             return
         }
@@ -782,9 +782,9 @@ class MainActivity : AppCompatActivity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(share, "Share video"))
+            startActivity(Intent.createChooser(share, getString(R.string.share_video)))
         } catch (e: Exception) {
-            Toast.makeText(this, "Could not share video: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.share_error, e.message ?: ""), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -793,7 +793,7 @@ class MainActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             setText(currentName)
             setSelection(currentName.length)
-            hint = "New name"
+            hint = getString(R.string.new_name)
         }
         val pad = (16 * resources.displayMetrics.density).toInt()
         val container = FrameLayout(this).apply {
@@ -801,27 +801,27 @@ class MainActivity : AppCompatActivity() {
             addView(input)
         }
         AlertDialog.Builder(this)
-            .setTitle("Rename ${if (file.isDirectory) "folder" else "video"}")
+            .setTitle(getString(R.string.rename_title, getString(if (file.isDirectory) R.string.rename_folder else R.string.rename_video)))
             .setView(container)
-            .setPositiveButton("Rename") { _, _ ->
+            .setPositiveButton(R.string.rename) { _, _ ->
                 val sanitized = PlaylistParser.sanitizeFilename(input.text?.toString().orEmpty()).trim()
                 if (sanitized.isEmpty()) {
-                    Toast.makeText(this, "Name cannot be empty.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.name_empty), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 val newName = if (file.isDirectory) sanitized else "$sanitized.${file.extension.ifEmpty { "mp4" }}"
                 val target = File(file.parentFile, newName)
                 if (target.exists() && target.absolutePath != file.absolutePath) {
-                    Toast.makeText(this, "A file with that name already exists.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.duplicate_name), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 if (file.renameTo(target)) {
                     loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
                 } else {
-                    Toast.makeText(this, "Could not rename item.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.rename_error), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -839,7 +839,7 @@ class MainActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(this, "Saved in: ${folder.absolutePath}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.saved_in, folder.absolutePath), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -853,16 +853,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this)
-            .setTitle("Delete ${if (file.isDirectory) "Folder" else "Video"}?")
-            .setMessage("Remove '${file.name}' from your phone?")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(getString(R.string.delete_title, getString(if (file.isDirectory) R.string.delete_folder_title else R.string.delete_video_title)))
+            .setMessage(getString(R.string.delete_message, file.name))
+            .setPositiveButton(R.string.delete) { _, _ ->
                 val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
                 if (!deleted && file.exists()) {
-                    Toast.makeText(this, "Could not delete '${file.name}'.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, getString(R.string.delete_error, file.name), Toast.LENGTH_LONG).show()
                 }
                 loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -870,7 +870,7 @@ class MainActivity : AppCompatActivity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clipText = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
         if (clipText.isNullOrEmpty()) {
-            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.clipboard_empty), Toast.LENGTH_SHORT).show()
         } else {
             urlInput.setText(clipText)
             urlInput.setSelection(clipText.length)
@@ -913,7 +913,7 @@ class MainActivity : AppCompatActivity() {
     private fun inspectUrl() {
         val rawInput = urlInput.text.toString().trim()
         if (rawInput.isEmpty()) {
-            Toast.makeText(this, "Please paste a YouTube or public Facebook link", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.paste_supported_link), Toast.LENGTH_SHORT).show()
             return
         }
         val batch = YouTubeUrl.parseBatch(rawInput)
@@ -1106,10 +1106,10 @@ class MainActivity : AppCompatActivity() {
     private fun startDownload() {
         if (AppSettings.wifiOnly(this) && !isOnWifi()) {
             AlertDialog.Builder(this)
-                .setTitle("Wi-Fi only is ON")
-                .setMessage("You're on mobile data. Download anyway?")
-                .setPositiveButton("Download anyway") { _, _ -> startDownloadConfirmed() }
-                .setNegativeButton("Cancel", null)
+                .setTitle(R.string.wifi_only_title)
+                .setMessage(R.string.wifi_only_message)
+                .setPositiveButton(R.string.download_anyway) { _, _ -> startDownloadConfirmed() }
+                .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
@@ -1132,7 +1132,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun retryItem(item: VideoItem) {
         if (DownloadStateHolder.state.value.isRunning) {
-            Toast.makeText(this, "A download is already running.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.download_running), Toast.LENGTH_SHORT).show()
             return
         }
         val result = currentResult ?: return
@@ -1150,18 +1150,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmClearHistory() {
         AlertDialog.Builder(this)
-            .setTitle("Clear download history?")
+            .setTitle(R.string.clear_history_title)
             .setMessage(
-                "Videos you already downloaded can be downloaded again. " +
-                    "Your files are not deleted."
+                getString(R.string.clear_history_message)
             )
-            .setPositiveButton("Clear") { _, _ ->
+            .setPositiveButton(R.string.clear) { _, _ ->
                 val removed = ArchiveStore.clearAll(ArchiveStore.archiveDir(this@MainActivity))
                 DownloadStateHolder.updateItems(emptyMap())
                 currentResult?.let { previewArchivedItems(it) }
-                Toast.makeText(this, "History cleared ($removed folder(s))", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.history_cleared, removed), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -1169,7 +1168,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val file = DownloadLog.export(this)
             if (file == null) {
-                Toast.makeText(this, "Could not write the log file.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.log_write_error), Toast.LENGTH_LONG).show()
                 return
             }
             val uri = androidx.core.content.FileProvider.getUriForFile(
@@ -1187,9 +1186,9 @@ class MainActivity : AppCompatActivity() {
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(share, "Save / share download log"))
+            startActivity(Intent.createChooser(share, getString(R.string.save_share_log)))
         } catch (e: Exception) {
-            Toast.makeText(this, "Could not export log: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.export_log_error, e.message ?: ""), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1204,14 +1203,14 @@ class MainActivity : AppCompatActivity() {
         }
         val scroll = ScrollView(this).apply { addView(logView) }
         AlertDialog.Builder(this)
-            .setTitle("Download log (last 500 lines)")
+            .setTitle(getString(R.string.download_log_title))
             .setView(scroll)
-            .setPositiveButton("Save / share") { _, _ -> exportDownloadLog() }
-            .setNeutralButton("Clear") { _, _ ->
+            .setPositiveButton(R.string.save_share_log) { _, _ -> exportDownloadLog() }
+            .setNeutralButton(R.string.clear) { _, _ ->
                 DownloadLog.clear()
-                Toast.makeText(this, "Download log cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.download_log_cleared), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(R.string.close, null)
             .show()
     }
 

@@ -210,14 +210,14 @@ class PlayerActivity : AppCompatActivity() {
                         val lp = window.attributes
                         lp.screenBrightness = newBright
                         window.attributes = lp
-                        showOverlayBadge("Brightness ${(newBright * 100).toInt()}%")
+                        showOverlayBadge(getString(R.string.player_brightness, (newBright * 100).toInt()))
                         return true
                     } else if (swipeMode == 2) {
                         val delta = (swipeStartY - e2.y) / (playerView.height * 0.6f)
                         val newVol = (startVolume + (delta * maxVolume).toInt()).coerceIn(0, maxVolume)
                         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVol, 0)
                         val pct = (newVol * 100) / maxVolume
-                        showOverlayBadge("Volume $pct%")
+                        showOverlayBadge(getString(R.string.player_volume, pct))
                         return true
                     }
                     return false
@@ -257,7 +257,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun loadMedia(file: File) {
         if (!file.exists() || !file.isFile) {
-            Toast.makeText(this, "This video file is missing or was moved.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.player_file_missing), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -285,7 +285,7 @@ class PlayerActivity : AppCompatActivity() {
         val savedPos = getSavedPosition(currentFilePath)
         if (savedPos > 3_000L) {
             exo.seekTo(savedPos)
-            showOverlayBadge("Resumed")
+            showOverlayBadge(getString(R.string.player_resumed))
         }
         exo.playWhenReady = true
     }
