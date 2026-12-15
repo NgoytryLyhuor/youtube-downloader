@@ -370,40 +370,107 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Queue"
+                    android:text="@string/queue_title"
                     android:textColor="@color/xmas_snow_white"
-                    android:textSize="26sp"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
                 <TextView
                     android:id="@+id/queueSummary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Your downloads in one place"
+                    android:text="@string/queue_summary_empty"
                     android:textColor="@color/xmas_text_muted"
                     android:textSize="13sp" />
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     android:orientation="horizontal">
-                    <Button android:id="@+id/queuePauseButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Pause all" android:textAllCaps="false" />
-                    <Button android:id="@+id/queueResumeButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Resume all" android:textAllCaps="false" />
-                     <Button android:id="@+id/queueCancelButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Cancel" android:textAllCaps="false" />
-                     <Button android:id="@+id/queueRetryButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Retry failed" android:textAllCaps="false" />
+                    <Button
+                        android:id="@+id/queuePauseButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_frosted_pill"
+                        android:text="@string/queue_pause_all"
+                        android:textAllCaps="false"
+                        android:textColor="@color/xmas_snow_white"
+                        android:textSize="12sp"
+                        app:backgroundTint="@null" />
+                    <Button
+                        android:id="@+id/queueResumeButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_frosted_pill"
+                        android:text="@string/queue_resume_all"
+                        android:textAllCaps="false"
+                        android:textColor="@color/xmas_snow_white"
+                        android:textSize="12sp"
+                        app:backgroundTint="@null" />
                 </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+                    <Button
+                        android:id="@+id/queueCancelButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_frosted_pill"
+                        android:text="@string/queue_cancel_all"
+                        android:textAllCaps="false"
+                        android:textColor="@color/xmas_snow_white"
+                        android:textSize="12sp"
+                        app:backgroundTint="@null" />
+                    <Button
+                        android:id="@+id/queueRetryButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_btn_cranberry"
+                        android:text="@string/queue_retry_failed"
+                        android:textAllCaps="false"
+                        android:textColor="@color/xmas_snow_white"
+                        android:textSize="12sp"
+                        app:backgroundTint="@null" />
+                </LinearLayout>
+                <Button
+                    android:id="@+id/queueClearFinishedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_gravity="end"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_frosted_pill"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingHorizontal="14dp"
+                    android:text="@string/queue_clear_finished"
+                    android:textAllCaps="false"
+                    android:textColor="@color/xmas_text_muted"
+                    android:textSize="11sp"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
                 <TextView
                     android:id="@+id/queueEmptyText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="48dp"
                     android:gravity="center"
-                    android:text="Your queue is empty"
+                    android:text="@string/queue_empty"
                     android:textColor="@color/xmas_text_muted"
-                    android:textSize="16sp" />
-                <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="18dp" android:layout_weight="1">
-                    <LinearLayout android:id="@+id/queueItems" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-                </ScrollView>
+                    android:textSize="15sp" />
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/queueRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_weight="1" />
             </LinearLayout>
 
             <!-- TAB 4: SETTINGS -->

@@ -93,6 +93,9 @@ class DownloadService : Service() {
         const val ACTION_PAUSE_ITEM = "com.ytdl.app.action.PAUSE_ITEM"
         const val ACTION_RESUME_ITEM = "com.ytdl.app.action.RESUME_ITEM"
         const val ACTION_CANCEL_ITEM = "com.ytdl.app.action.CANCEL_ITEM"
+        const val ACTION_RETRY_ITEM = "com.ytdl.app.action.RETRY_ITEM"
+        const val ACTION_DISMISS_ITEM = "com.ytdl.app.action.DISMISS_ITEM"
+        const val ACTION_CLEAR_FINISHED = "com.ytdl.app.action.CLEAR_FINISHED"
         const val EXTRA_ITEM_INDEX = "extra_item_index"
         private const val PREFS = "download_queue"
         private const val KEY_RUN = "run"
@@ -129,6 +132,8 @@ class DownloadService : Service() {
         }
     }
 
+    private class ItemCancelledException : RuntimeException("Item cancelled by user")
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -154,34 +159,160 @@ class DownloadService : Service() {
         if (intent == null) {
             val dir = lastTargetDir
             if (lastItems.isNotEmpty() && dir != null && dir.isDirectory) {
-                val completed = DownloadStateHolder.itemStates.value
-                    .filterValues { it.status == ItemStatus.DONE || it.status == ItemStatus.SKIPPED }
+                val states = DownloadStateHolder.itemStates.value
+                val skipRestore = states
+                    .filterValues {
+                        it.status == ItemStatus.DONE ||
+                            it.status == ItemStatus.SKIPPED ||
+                            it.status == ItemStatus.PAUSED
+                    }
                     .keys
-                val pending = lastItems.filterNot { it.index in completed }
-                if (pending.isNotEmpty()) startRun(pending, dir, lastPlaylist, lastQuality)
+                pausedItems.clear()
+                states.forEach { (idx, st) ->
+                    if (st.status == ItemStatus.PAUSED) pausedItems.add(idx)
+                }
+                val pending = lastItems.filterNot { it.index in skipRestore }
+                if (pending.isNotEmpty()) {
+                    startRun(pending, dir, lastPlaylist, lastQuality, preserveControlSets = true)
+                }
             }
             return START_STICKY
         }
         when (intent?.action) {
-            ACTION_PAUSE -> { paused = true; publishPaused(); return START_STICKY }
-            ACTION_RESUME -> { paused = false; DownloadStateHolder.update(true, DownloadStateHolder.state.value.progress, "Resuming download..."); return START_STICKY }
-            ACTION_CANCEL -> { cancelled = true; activeJob?.cancel(); clearPersistedRun(); return START_NOT_STICKY }
+            ACTION_PAUSE -> {
+                paused = true
+                publishPaused()
+                return START_STICKY
+            }
+            ACTION_RESUME -> {
+                paused = false
+                val progress = DownloadStateHolder.state.value.progress
+                val msg = "Resuming download..."
+                DownloadStateHolder.update(activeJob?.isActive == true, progress, msg, isPaused = false)
+                if (activeJob?.isActive == true) {
+                    updateNotification(msg, progress, false, ongoing = true)
+                }
+                return START_STICKY
+            }
+            ACTION_CANCEL -> {
+                cancelled = true
+                activeJob?.cancel()
+                val updated = DownloadStateHolder.itemStates.value.toMutableMap()
+                updated.entries.forEach { (idx, st) ->
+                    if (st.status == ItemStatus.QUEUED ||
+                        st.status == ItemStatus.DOWNLOADING ||
+                        st.status == ItemStatus.PAUSED ||
+                        st.status == ItemStatus.RETRYING
+                    ) {
+                        updated[idx] = st.copy(
+                            status = ItemStatus.SKIPPED,
+                            message = "Cancelled",
+                            speed = "",
+                            etaSeconds = 0L
+                        )
+                    }
+                }
+                DownloadStateHolder.updateItems(updated)
+                persistStates(updated)
+                DownloadStateHolder.update(false, 0, "Download cancelled.", isPaused = false)
+                updateNotification("Download cancelled.", 0, false, ongoing = false)
+                releaseWakeLock()
+                stopForeground(STOP_FOREGROUND_DETACH)
+                stopSelf()
+                clearPersistedRun()
+                return START_NOT_STICKY
+            }
             ACTION_PAUSE_ITEM -> {
                 intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
-                    pausedItems.add(index)
-                    updateItemStatus(index, ItemStatus.PAUSED)
+                    val current = DownloadStateHolder.itemStates.value[index] ?: return@let
+                    if (current.status == ItemStatus.DOWNLOADING ||
+                        current.status == ItemStatus.QUEUED ||
+                        current.status == ItemStatus.RETRYING
+                    ) {
+                        pausedItems.add(index)
+                        updateItemState(index) {
+                            it.copy(status = ItemStatus.PAUSED, speed = "", etaSeconds = 0L, message = "Paused")
+                        }
+                        refreshNotificationForQueueState()
+                    }
                 }
                 return START_STICKY
             }
             ACTION_RESUME_ITEM -> {
                 intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
-                    pausedItems.remove(index)
-                    updateItemStatus(index, ItemStatus.DOWNLOADING)
+                    val current = DownloadStateHolder.itemStates.value[index] ?: return@let
+                    if (current.status == ItemStatus.PAUSED) {
+                        pausedItems.remove(index)
+                        updateItemState(index) {
+                            it.copy(status = ItemStatus.QUEUED, message = "")
+                        }
+                        if (activeJob?.isActive != true) {
+                            val dir = lastTargetDir
+                            val item = lastItems.firstOrNull { it.index == index }
+                            if (dir != null && item != null) {
+                                startRun(listOf(item), dir, lastPlaylist, lastQuality, preserveControlSets = true)
+                            }
+                        } else {
+                            refreshNotificationForQueueState()
+                        }
+                    }
                 }
                 return START_STICKY
             }
             ACTION_CANCEL_ITEM -> {
-                intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { cancelledItems.add(it) }
+                intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
+                    val current = DownloadStateHolder.itemStates.value[index] ?: return@let
+                    if (current.status == ItemStatus.DONE || current.status == ItemStatus.SKIPPED) {
+                        return@let
+                    }
+                    cancelledItems.add(index)
+                    pausedItems.remove(index)
+                    // Immediately reflect cancellation for items that are not actively executing.
+                    // Actively downloading items also throw ItemCancelledException in onProgress.
+                    updateItemState(index) {
+                        it.copy(
+                            status = ItemStatus.SKIPPED,
+                            message = "Cancelled",
+                            speed = "",
+                            etaSeconds = 0L
+                        )
+                    }
+                    refreshNotificationForQueueState()
+                }
+                return START_STICKY
+            }
+            ACTION_RETRY_ITEM -> {
+                if (activeJob?.isActive == true) return START_STICKY
+                val index = intent.getIntExtra(EXTRA_ITEM_INDEX, -1)
+                val item = lastItems.firstOrNull { it.index == index }
+                val dir = lastTargetDir
+                if (item != null && dir != null) {
+                    cancelledItems.remove(index)
+                    pausedItems.remove(index)
+                    startRun(listOf(item), dir, lastPlaylist, lastQuality, preserveControlSets = true)
+                }
+                return START_STICKY
+            }
+            ACTION_DISMISS_ITEM -> {
+                intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
+                    val current = DownloadStateHolder.itemStates.value[index] ?: return@let
+                    if (current.status == ItemStatus.DONE ||
+                        current.status == ItemStatus.SKIPPED ||
+                        current.status == ItemStatus.FAILED
+                    ) {
+                        val updated = DownloadStateHolder.itemStates.value.toMutableMap()
+                        updated.remove(index)
+                        DownloadStateHolder.updateItems(updated)
+                        persistStates(updated)
+                    }
+                }
+                return START_STICKY
+            }
+            ACTION_CLEAR_FINISHED -> {
+                val updated = DownloadStateHolder.itemStates.value
+                    .filterValues { it.status != ItemStatus.DONE && it.status != ItemStatus.SKIPPED }
+                DownloadStateHolder.updateItems(updated)
+                persistStates(updated)
                 return START_STICKY
             }
             ACTION_RETRY_ALL -> {
@@ -221,24 +352,67 @@ class DownloadService : Service() {
         return START_STICKY
     }
 
-    private fun updateItemStatus(index: Int, status: ItemStatus) {
+    private fun updateItemState(index: Int, transform: (ItemState) -> ItemState) {
         val current = DownloadStateHolder.itemStates.value[index] ?: return
+        val next = transform(current)
+        if (next == current) return
         val updated = DownloadStateHolder.itemStates.value.toMutableMap()
-        updated[index] = current.copy(status = status)
+        updated[index] = next
         DownloadStateHolder.updateItems(updated)
-        persistStates(ConcurrentHashMap(updated))
+        persistStates(updated)
     }
 
-    private fun startRun(items: List<DownloadTaskItem>, targetDir: File, isPlaylist: Boolean, quality: String) {
+    private fun refreshNotificationForQueueState() {
+        val states = DownloadStateHolder.itemStates.value.values
+        val downloadingCount = states.count { it.status == ItemStatus.DOWNLOADING || it.status == ItemStatus.RETRYING }
+        val pausedCount = states.count { it.status == ItemStatus.PAUSED }
+        val queuedCount = states.count { it.status == ItemStatus.QUEUED }
+        val progress = DownloadStateHolder.state.value.progress
+        val isRunning = activeJob?.isActive == true
+        when {
+            downloadingCount == 0 && pausedCount > 0 && queuedCount == 0 -> {
+                val msg = "$pausedCount paused"
+                DownloadStateHolder.update(isRunning, progress, msg, isPaused = true)
+                if (isRunning) updateNotification(msg, progress, false, ongoing = true)
+            }
+            isRunning -> {
+                val parts = buildList {
+                    if (downloadingCount > 0) add("$downloadingCount downloading")
+                    if (pausedCount > 0) add("$pausedCount paused")
+                    if (queuedCount > 0) add("$queuedCount waiting")
+                }
+                val msg = if (parts.isNotEmpty()) parts.joinToString(" · ") else DownloadStateHolder.state.value.statusText
+                updateNotification(msg, progress, false, ongoing = true)
+            }
+        }
+    }
+
+    private fun startRun(
+        items: List<DownloadTaskItem>,
+        targetDir: File,
+        isPlaylist: Boolean,
+        quality: String,
+        preserveControlSets: Boolean = false
+    ) {
         cancelled = false
         paused = false
-        pausedItems.clear()
-        cancelledItems.clear()
-        lastItems = items.toList()
+        if (!preserveControlSets) {
+            pausedItems.clear()
+            cancelledItems.clear()
+        }
+        // Keep previously known items when retrying a subset so subsequent Retry All works.
+        if (items.size < lastItems.size && lastTargetDir?.absolutePath == targetDir.absolutePath) {
+            val byIndex = LinkedHashMap<Int, DownloadTaskItem>()
+            lastItems.forEach { byIndex[it.index] = it }
+            items.forEach { byIndex[it.index] = it }
+            lastItems = byIndex.values.toList()
+        } else {
+            lastItems = items.toList()
+        }
         lastTargetDir = targetDir
         lastPlaylist = isPlaylist
         lastQuality = quality
-        persistRun(items)
+        persistRun(lastItems)
         startForeground(NOTIFICATION_ID, buildNotification("Starting $quality download...", 0, true))
         acquireWakeLock()
         activeJob?.cancel()
@@ -296,13 +470,13 @@ class DownloadService : Service() {
             val id = YouTubeUrl.videoId(item.url)
             if (id != null && id in archivedIds) {
                 skipped.add(item)
-                itemStates[item.index] = ItemState(ItemStatus.SKIPPED, 0, "Already downloaded", item.title)
+                itemStates[item.index] = ItemState(ItemStatus.SKIPPED, 0, "Already downloaded", item.title, thumbnailUrl = item.thumbnailUrl)
                 DownloadStateHolder.updateItems(itemStates.toMap())
                 persistStates(itemStates)
                 DownloadLog.log("SKIP [${item.index}/$total] ${item.title} ($id) already in archive")
             } else {
                 pending.add(item)
-                itemStates[item.index] = ItemState(ItemStatus.QUEUED, title = item.title)
+                itemStates[item.index] = ItemState(ItemStatus.QUEUED, title = item.title, thumbnailUrl = item.thumbnailUrl)
                 DownloadStateHolder.updateItems(itemStates.toMap())
                 persistStates(itemStates)
             }
@@ -359,19 +533,29 @@ class DownloadService : Service() {
                         if (position >= pending.size) break
 
                         val item = pending[position]
-                        while (item.index in pausedItems && !cancelled && item.index !in cancelledItems) kotlinx.coroutines.yield()
+                        while ((item.index in pausedItems || paused) && !cancelled && item.index !in cancelledItems) {
+                            kotlinx.coroutines.delay(250L)
+                        }
                         if (cancelled || item.index in cancelledItems) {
-                            setItemState(item.index, ItemStatus.SKIPPED, 0, "Cancelled", thumbnailUrl = item.thumbnailUrl)
+                            setItemState(item.index, ItemStatus.SKIPPED, 0, "Cancelled", speed = "", etaSeconds = 0L, thumbnailUrl = item.thumbnailUrl)
+                            finishedCount.incrementAndGet()
                             continue
                         }
                         activeProgress[item.index] = 0
                         setItemState(item.index, ItemStatus.DOWNLOADING, 0, thumbnailUrl = item.thumbnailUrl)
 
                         val onProgress: (Int, Long) -> Unit = { pct, eta ->
-                            if (item.index in cancelledItems) throw CancellationException("Item cancelled")
-                            while (item.index in pausedItems && !cancelled && item.index !in cancelledItems) {
-                                Thread.yield()
+                            if (cancelled || item.index in cancelledItems) throw ItemCancelledException()
+                            // youtubedl-android does not expose a native process SIGSTOP/pause API,
+                            // so pausing here suspends callback handling cleanly without busy-spinning.
+                            while ((paused || item.index in pausedItems) && !cancelled && item.index !in cancelledItems) {
+                                try {
+                                    Thread.sleep(250L)
+                                } catch (_: InterruptedException) {
+                                    if (cancelled || item.index in cancelledItems) throw ItemCancelledException()
+                                }
                             }
+                            if (cancelled || item.index in cancelledItems) throw ItemCancelledException()
                             val percent = pct.coerceIn(0, 100)
                             activeProgress[item.index] = percent
                             val speedText = itemStates[item.index]?.speed.orEmpty()
@@ -425,29 +609,40 @@ class DownloadService : Service() {
                          if (cancelled) return@launch
                          activeProgress.remove(item.index)
                         finishedCount.incrementAndGet()
-                        val finalMessage = when {
-                            result.success -> "Saved"
+                        val finalStatus = when {
+                            result.cancelled || item.index in cancelledItems -> ItemStatus.SKIPPED
+                            result.success -> ItemStatus.DONE
+                            else -> ItemStatus.FAILED
+                        }
+                        val finalMessage = when (finalStatus) {
+                            ItemStatus.SKIPPED -> "Cancelled"
+                            ItemStatus.DONE -> "Saved"
                             else -> result.error.ifBlank { "Download failed" }
                         }
                         setItemState(
                             item.index,
-                            if (result.success) ItemStatus.DONE else ItemStatus.FAILED,
-                            if (result.success) 100 else 0,
-                            finalMessage
+                            finalStatus,
+                            if (finalStatus == ItemStatus.DONE) 100 else 0,
+                            finalMessage,
+                            speed = "",
+                            etaSeconds = 0L,
+                            thumbnailUrl = item.thumbnailUrl
                         )
-                        if (result.success) {
-                            DownloadLog.log("DONE  [${item.index}/$total] ${item.title}")
-                        } else {
-                            DownloadLog.log("FAIL  [${item.index}/$total] ${item.title} :: ${result.error}")
-                            failed.add(item.title)
+                        when (finalStatus) {
+                            ItemStatus.DONE -> DownloadLog.log("DONE  [${item.index}/$total] ${item.title}")
+                            ItemStatus.SKIPPED -> DownloadLog.log("CANCEL[${item.index}/$total] ${item.title}")
+                            else -> {
+                                DownloadLog.log("FAIL  [${item.index}/$total] ${item.title} :: ${result.error}")
+                                failed.add(item.title)
+                            }
                         }
 
                         val overall = overallProgress()
                         val done = finishedCount.get()
-                        val message = if (result.success) {
-                            "Finished: ${item.title}\n$done of $total done ($overall%)"
-                        } else {
-                            "Failed: ${item.title}\n$done of $total done ($overall%)"
+                        val message = when (finalStatus) {
+                            ItemStatus.DONE -> "Finished: ${item.title}\n$done of $total done ($overall%)"
+                            ItemStatus.SKIPPED -> "Cancelled: ${item.title}\n$done of $total done ($overall%)"
+                            else -> "Failed: ${item.title}\n$done of $total done ($overall%)"
                         }
                         publish(message, overall, false)
                     }
@@ -473,13 +668,18 @@ class DownloadService : Service() {
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_DETACH)
         stopSelf()
-        clearPersistedRun()
+        if (failed.isEmpty() && pausedItems.isEmpty()) {
+            clearPersistedRun()
+        }
     }
 
     private suspend fun waitIfPaused() {
+        var notified = false
         while (paused && !cancelled) {
-            DownloadStateHolder.update(true, DownloadStateHolder.state.value.progress, "Paused", true)
-            updateNotification("Paused", DownloadStateHolder.state.value.progress, false)
+            if (!notified) {
+                publishPaused()
+                notified = true
+            }
             kotlinx.coroutines.delay(500L)
         }
     }
@@ -502,7 +702,7 @@ class DownloadService : Service() {
             put(EXTRA_IS_PLAYLIST, lastPlaylist)
             put(EXTRA_QUALITY, lastQuality)
             put(EXTRA_ITEMS, JSONArray().apply {
-                items.forEach { put(JSONObject().apply { put("index", it.index); put("title", it.title); put("url", it.url) }) }
+                items.forEach { put(JSONObject().apply { put("index", it.index); put("title", it.title); put("url", it.url); put("thumbnailUrl", it.thumbnailUrl ?: "") }) }
             })
         }
         preferences().edit().putString(KEY_RUN, json.toString()).apply()
@@ -532,7 +732,7 @@ class DownloadService : Service() {
         val items = ArrayList<DownloadTaskItem>(jsonItems.length())
         for (i in 0 until jsonItems.length()) {
             val item = jsonItems.optJSONObject(i) ?: continue
-            items += DownloadTaskItem(item.optInt("index"), item.optString("title"), item.optString("url"))
+            items += DownloadTaskItem(item.optInt("index"), item.optString("title"), item.optString("url"), item.optString("thumbnailUrl").ifBlank { null })
         }
         if (items.isEmpty()) return
         lastItems = items
@@ -551,7 +751,7 @@ class DownloadService : Service() {
         // START_STICKY causes Android to call onStartCommand(null) after process death.
     }
 
-    private data class DownloadAttemptResult(val success: Boolean, val error: String = "")
+    private data class DownloadAttemptResult(val success: Boolean, val error: String = "", val cancelled: Boolean = false)
 
     /**
      * Downloads one item. aria2c is the fast path; if YouTube rejects it (403/429, TLS, aria2
@@ -593,6 +793,9 @@ class DownloadService : Service() {
                 onMessage = onMessage
             )
             DownloadAttemptResult(true)
+        } catch (e: ItemCancelledException) {
+            clearStalePartials(targetDir, item, isPlaylist, total)
+            DownloadAttemptResult(false, "Cancelled", cancelled = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -602,6 +805,9 @@ class DownloadService : Service() {
             // from it, the same video fails again on every retry. Remove this item's leftovers
             // first so the second attempt starts clean.
             clearStalePartials(targetDir, item, isPlaylist, total)
+            if (cancelled || item.index in cancelledItems) {
+                return DownloadAttemptResult(false, "Cancelled", cancelled = true)
+            }
             onRetry()
             onMessage("Retrying with the native downloader: ${item.title}")
             try {
@@ -618,6 +824,9 @@ class DownloadService : Service() {
                 )
                 DownloadLog.log("RECOVERED [${item.index}/$total] native downloader succeeded after aria2 failure")
                 DownloadAttemptResult(true)
+            } catch (e2: ItemCancelledException) {
+                clearStalePartials(targetDir, item, isPlaylist, total)
+                DownloadAttemptResult(false, "Cancelled", cancelled = true)
             } catch (e2: CancellationException) {
                 throw e2
             } catch (e2: Exception) {
@@ -742,7 +951,7 @@ class DownloadService : Service() {
         ongoing: Boolean = true
     ) = NotificationCompat.Builder(this, CHANNEL_ID)
         .setSmallIcon(android.R.drawable.stat_sys_download)
-        .setContentTitle("YouTube 1080p Downloader")
+        .setContentTitle("FlowSave")
         .setContentText(text)
         .setOngoing(ongoing)
         .setOnlyAlertOnce(true)

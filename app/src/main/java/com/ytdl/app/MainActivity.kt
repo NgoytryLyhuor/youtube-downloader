@@ -366,80 +366,67 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderQueue(states: Map<Int, ItemState>) {
-        queueItems.removeAllViews()
-        val active = states
-        queueEmptyText.visibility = if (active.isEmpty()) View.VISIBLE else View.GONE
-        queueSummary.text = if (active.isEmpty()) "Nothing is waiting right now" else "${active.size} item(s) in your queue"
-        active.toSortedMap().forEach { (index, state) ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(16, 14, 16, 14)
-                setBackgroundResource(R.drawable.bg_frosted_card)
-                val params = LinearLayout.LayoutParams(-1, -2)
-                params.setMargins(0, 0, 0, 10)
-                layoutParams = params
-            }
-            val thumbnail = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(84, 52)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundResource(R.drawable.bg_thumb_placeholder)
-                ThumbnailLoader.loadRemote(this, state.thumbnailUrl)
-            }
-            card.addView(thumbnail)
-            val details = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = 12 }
-            }
-            val title = TextView(this).apply {
-                text = state.title.ifBlank { "Video $index" }
-                setTextColor(getColor(R.color.xmas_snow_white))
-                textSize = 15f
-            }
-            val status = TextView(this).apply {
-                val eta = state.etaSeconds.takeIf { it > 0 }?.let { " · ETA ${it}s" } ?: ""
-                val speed = state.speed.ifBlank { "—" }
-                text = "${state.status.name.lowercase().replace('_', ' ')} · ${state.percent}% · $speed$eta${state.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
-                setTextColor(getColor(R.color.xmas_text_muted))
-                textSize = 12f
-            }
-            details.addView(title)
-            details.addView(status)
-            if (state.status == ItemStatus.DOWNLOADING || state.status == ItemStatus.QUEUED) {
-                val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100
-                    progress = state.percent
-                }
-                details.addView(progress)
-            }
-            card.addView(details)
-            val actions = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(90, -2).also { it.marginStart = 8 }
-            }
-            val pauseResume = Button(this).apply {
-                text = if (state.status == ItemStatus.DOWNLOADING) "Pause" else "Resume"
-                textSize = 11f
-                isAllCaps = false
-                setBackgroundResource(R.drawable.bg_frosted_pill)
-                setTextColor(getColor(R.color.xmas_snow_white))
-                setOnClickListener {
-                    val action = if (state.status == ItemStatus.DOWNLOADING) DownloadService.ACTION_PAUSE_ITEM else DownloadService.ACTION_RESUME_ITEM
-                    sendQueueItemAction(action, index)
-                }
-            }
-            val cancel = Button(this).apply {
-                text = "Cancel"
-                textSize = 11f
-                isAllCaps = false
-                setBackgroundResource(R.drawable.bg_frosted_pill)
-                setTextColor(getColor(R.color.xmas_snow_white))
-                setOnClickListener { sendQueueItemAction(DownloadService.ACTION_CANCEL_ITEM, index) }
-            }
-            actions.addView(pauseResume)
-            actions.addView(cancel)
-            card.addView(actions)
-            queueItems.addView(card)
+        val values = states.values
+        val downloadingCount = values.count { it.status == ItemStatus.DOWNLOADING || it.status == ItemStatus.RETRYING }
+        val pausedCount = values.count { it.status == ItemStatus.PAUSED }
+        val waitingCount = values.count { it.status == ItemStatus.QUEUED }
+        val failedCount = values.count { it.status == ItemStatus.FAILED }
+        val finishedCount = values.count { it.status == ItemStatus.DONE || it.status == ItemStatus.SKIPPED }
+        val activeCount = downloadingCount + pausedCount + waitingCount
+
+        queueAdapter.submitStates(states)
+        queueEmptyText.visibility = if (states.isEmpty()) View.VISIBLE else View.GONE
+        queueRecyclerView.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
+        queueClearFinishedButton.visibility = if (finishedCount > 0) View.VISIBLE else View.GONE
+
+        val summaryParts = buildList {
+            if (downloadingCount > 0) add("$downloadingCount downloading")
+            if (pausedCount > 0) add("$pausedCount paused")
+            if (waitingCount > 0) add("$waitingCount waiting")
+            if (failedCount > 0) add("$failedCount failed")
+            if (finishedCount > 0 && activeCount == 0 && failedCount == 0) add("$finishedCount finished")
         }
+        queueSummary.text = if (summaryParts.isEmpty()) {
+            getString(R.string.queue_summary_empty)
+        } else {
+            summaryParts.joinToString(" · ")
+        }
+
+        queuePauseButton.isEnabled = (downloadingCount + waitingCount) > 0
+        queuePauseButton.alpha = if (queuePauseButton.isEnabled) 1f else 0.45f
+        queueResumeButton.isEnabled = pausedCount > 0 || DownloadStateHolder.state.value.isPaused
+        queueResumeButton.alpha = if (queueResumeButton.isEnabled) 1f else 0.45f
+        queueCancelButton.isEnabled = activeCount > 0
+        queueCancelButton.alpha = if (queueCancelButton.isEnabled) 1f else 0.45f
+        queueRetryButton.isEnabled = failedCount > 0 && !DownloadStateHolder.state.value.isRunning
+        queueRetryButton.alpha = if (queueRetryButton.isEnabled) 1f else 0.45f
+    }
+
+    private fun confirmCancelItem(index: Int, state: ItemState) {
+        if (state.status == ItemStatus.DOWNLOADING || state.status == ItemStatus.RETRYING) {
+            val label = state.title.ifBlank { getString(R.string.queue_video_fallback, index) }
+            AlertDialog.Builder(this)
+                .setTitle("Cancel download?")
+                .setMessage("Stop downloading '$label'?")
+                .setPositiveButton("Cancel download") { _, _ ->
+                    sendQueueItemAction(DownloadService.ACTION_CANCEL_ITEM, index)
+                }
+                .setNegativeButton("Keep", null)
+                .show()
+        } else {
+            sendQueueItemAction(DownloadService.ACTION_CANCEL_ITEM, index)
+        }
+    }
+
+    private fun confirmCancelAll() {
+        AlertDialog.Builder(this)
+            .setTitle("Cancel all downloads?")
+            .setMessage("Stop all active and waiting downloads in your queue?")
+            .setPositiveButton("Cancel all") { _, _ ->
+                sendQueueAction(DownloadService.ACTION_CANCEL)
+            }
+            .setNegativeButton("Keep", null)
+            .show()
     }
 
     private fun sendQueueAction(action: String) {
@@ -672,7 +659,7 @@ class MainActivity : AppCompatActivity() {
         val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
         DownloadService.start(
             this,
-            arrayListOf(DownloadTaskItem(item.index, item.title, item.url)),
+            arrayListOf(DownloadTaskItem(item.index, item.title, item.url, item.thumbnailUrl)),
             targetDir,
             result.isPlaylist,
             selectedQuality

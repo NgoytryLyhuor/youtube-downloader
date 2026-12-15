@@ -29,4 +29,26 @@
     <string name="settings_clear_history">🗑 Clear download history</string>
     <string name="settings_export_log">📄 Save / share download log</string>
     <string name="settings_view_log">📋 View download log</string>
+    <string name="queue_title">Queue</string>
+    <string name="queue_empty">Your queue is empty</string>
+    <string name="queue_summary_empty">Nothing is waiting right now</string>
+    <string name="queue_pause_all">Pause all</string>
+    <string name="queue_resume_all">Resume all</string>
+    <string name="queue_cancel_all">Cancel all</string>
+    <string name="queue_retry_failed">Retry failed</string>
+    <string name="queue_clear_finished">Clear finished</string>
+    <string name="queue_action_pause">Pause</string>
+    <string name="queue_action_resume">Resume</string>
+    <string name="queue_action_cancel">Cancel</string>
+    <string name="queue_action_retry">Retry</string>
+    <string name="queue_action_dismiss">Dismiss</string>
+    <string name="queue_status_queued">Waiting</string>
+    <string name="queue_status_downloading">Downloading</string>
+    <string name="queue_status_paused">Paused</string>
+    <string name="queue_status_retrying">Retrying</string>
+    <string name="queue_status_done">Done</string>
+    <string name="queue_status_failed">Failed</string>
+    <string name="queue_status_cancelled">Cancelled</string>
+    <string name="queue_video_fallback">Video %1$d</string>
+    <string name="queue_eta_seconds">ETA %1$ds</string>
 </resources>
