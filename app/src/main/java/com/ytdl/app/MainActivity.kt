@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity() {
         val currentIdx = options.indexOf(selectedQuality).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle(R.string.quality_select_title)
-            .setSingleChoiceItems(options, currentIdx) { dialog, which ->
+            .setSingleChoiceItems(options.toTypedArray<CharSequence>(), currentIdx) { dialog, which ->
                 selectedQuality = options[which]
                 qualityBtn.text = getString(R.string.quality_btn_format, selectedQuality)
                 dialog.dismiss()
