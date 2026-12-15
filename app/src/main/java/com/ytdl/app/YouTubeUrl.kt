@@ -4,8 +4,8 @@ import java.net.URI
 import java.net.URLDecoder
 
 /**
- * Helpers for the Android "Share to app" flow: pull the first YouTube link out of
- * shared text and recover the 11-character video id used by the download archive.
+ * Helpers for the Android share flow and download archive. The extractor accepts
+ * supported public YouTube and Facebook links; the archive id remains YouTube-only.
  */
 object YouTubeUrl {
     private val URL_REGEX = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
@@ -22,6 +22,7 @@ object YouTubeUrl {
         "youtube-nocookie.com",
         "www.youtube-nocookie.com"
     )
+    private val FACEBOOK_HOSTS = setOf("facebook.com", "www.facebook.com", "m.facebook.com", "fb.watch")
 
     private val TRAILING_PUNCTUATION = charArrayOf(
         ',', '.', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\''
@@ -30,13 +31,18 @@ object YouTubeUrl {
     fun isYouTubeHost(host: String?): Boolean =
         host != null && YOUTUBE_HOSTS.contains(host.lowercase())
 
-    /** Returns the first YouTube URL inside shared text ("Title\nhttps://youtu.be/…"). */
+    fun isFacebookHost(host: String?): Boolean =
+        host != null && FACEBOOK_HOSTS.contains(host.lowercase())
+
+    fun isSupportedHost(host: String?): Boolean = isYouTubeHost(host) || isFacebookHost(host)
+
+    /** Returns the first supported URL inside shared text. */
     fun extractFirst(text: String?): String? {
         if (text.isNullOrBlank()) return null
         for (match in URL_REGEX.findAll(text)) {
             val candidate = match.value.trimEnd(*TRAILING_PUNCTUATION)
             val host = runCatching { URI(candidate).host }.getOrNull()
-            if (isYouTubeHost(host)) return candidate
+            if (isSupportedHost(host)) return candidate
         }
         return null
     }

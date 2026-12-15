@@ -7,6 +7,8 @@
         <item name="colorSurface">@color/xmas_night_mid</item>
         <item name="colorOnSurface">@color/xmas_snow_white</item>
         <item name="android:windowBackground">@color/xmas_night_deep</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

@@ -46,7 +46,7 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
-    private lateinit var xmasSnowBg: XmasSnowBackgroundView
+    private lateinit var xmasSnowBg: View
     private lateinit var mainContentColumn: LinearLayout
     private lateinit var downloadTab: LinearLayout
     private lateinit var libraryTab: LinearLayout
@@ -273,6 +273,12 @@ class MainActivity : AppCompatActivity() {
                     openLibrary()
                     true
                 }
+                R.id.nav_queue -> {
+                    downloadTab.visibility = View.VISIBLE
+                    libraryTab.visibility = View.GONE
+                    settingsTab.visibility = View.GONE
+                    true
+                }
                 R.id.nav_settings -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.GONE
@@ -304,10 +310,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         batterySaverSwitch.isChecked = AppSettings.batterySaver(this)
-        xmasSnowBg.setSnowEnabled(!batterySaverSwitch.isChecked)
         batterySaverSwitch.setOnCheckedChangeListener { _, checked ->
             AppSettings.setBatterySaver(this, checked)
-            xmasSnowBg.setSnowEnabled(!checked)
         }
 
         exportLogButton.setOnClickListener { exportDownloadLog() }

@@ -5,11 +5,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- Animated Xmas Winter Wonderland Background (Snow + Twinkling Fairy Lights) -->
-    <com.ytdl.app.XmasSnowBackgroundView
+    <!-- Soft ambient layer for the glass interface -->
+    <View
         android:id="@+id/xmasSnowBg"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:background="@color/xmas_night_deep" />
 
     <!-- Foreground Content Column -->
     <LinearLayout

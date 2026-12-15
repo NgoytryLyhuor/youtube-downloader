@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#40FFFFFF">
+    android:color="@color/xmas_frosted_card_selected">
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="0"
-                android:startColor="#FF4B5C"
-                android:endColor="#C92232" />
+                android:startColor="@color/xmas_cranberry"
+                android:endColor="@color/xmas_cranberry_dark" />
             <corners android:radius="14dp" />
         </shape>
     </item>
