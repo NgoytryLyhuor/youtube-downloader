@@ -107,10 +107,11 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:background="@drawable/bg_frosted_input"
+                            android:gravity="top|start"
                             android:hint="@string/url_hint"
-                            android:inputType="textUri"
-                            android:maxLines="2"
-                            android:minHeight="46dp"
+                            android:inputType="textMultiLine|textUri"
+                            android:maxLines="4"
+                            android:minHeight="48dp"
                             android:paddingHorizontal="12dp"
                             android:paddingVertical="10dp"
                             android:textColor="@color/xmas_snow_white"
@@ -131,6 +132,15 @@
                             android:textSize="13sp"
                             app:backgroundTint="@null" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/urlBatchSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/xmas_text_muted"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
 
                     <Button
                         android:id="@+id/fetchButton"

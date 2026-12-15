@@ -56,4 +56,35 @@ class YouTubeUrlTest {
         assertNull(YouTubeUrl.extractFirst(""))
         assertNull(YouTubeUrl.extractFirst(null))
     }
+
+    @Test
+    fun platformLabel_identifiesYouTubeAndFacebook() {
+        assertEquals("YouTube", YouTubeUrl.platformLabel("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals("YouTube", YouTubeUrl.platformLabel("https://youtu.be/dQw4w9WgXcQ"))
+        assertEquals("Facebook", YouTubeUrl.platformLabel("https://www.facebook.com/watch/?v=12345"))
+        assertEquals("Facebook", YouTubeUrl.platformLabel("https://m.facebook.com/video.php?v=12345"))
+        assertEquals("Facebook", YouTubeUrl.platformLabel("https://web.facebook.com/reel/12345"))
+        assertEquals("Facebook", YouTubeUrl.platformLabel("https://fb.watch/abc123/"))
+        assertEquals("", YouTubeUrl.platformLabel("https://vimeo.com/12345"))
+        assertEquals("", YouTubeUrl.platformLabel(null))
+    }
+
+    @Test
+    fun parseBatch_separatesValidDuplicatesAndInvalidLines() {
+        val raw = """
+            https://youtu.be/dQw4w9WgXcQ
+            https://fb.watch/abc123/
+
+            https://youtu.be/dQw4w9WgXcQ
+            https://vimeo.com/12345
+            not a url
+        """.trimIndent()
+        val result = YouTubeUrl.parseBatch(raw)
+        assertEquals(
+            listOf("https://youtu.be/dQw4w9WgXcQ", "https://fb.watch/abc123/"),
+            result.validUrls
+        )
+        assertEquals(1, result.duplicateCount)
+        assertEquals(listOf("https://vimeo.com/12345", "not a url"), result.invalidLines)
+    }
 }

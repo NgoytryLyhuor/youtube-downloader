@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
 
     // Download tab views
     private lateinit var urlInput: EditText
+    private lateinit var urlBatchSummary: TextView
     private lateinit var pasteButton: Button
     private lateinit var fetchButton: Button
     private lateinit var updateButton: Button
@@ -204,6 +205,7 @@ class MainActivity : AppCompatActivity() {
 
         // Download tab bindings
         urlInput = findViewById(R.id.urlInput)
+        urlBatchSummary = findViewById(R.id.urlBatchSummary)
         pasteButton = findViewById(R.id.pasteButton)
         fetchButton = findViewById(R.id.fetchButton)
         updateButton = findViewById(R.id.updateButton)
@@ -265,6 +267,14 @@ class MainActivity : AppCompatActivity() {
         )
         libraryRecyclerView.layoutManager = LinearLayoutManager(this)
         libraryRecyclerView.adapter = libraryAdapter
+
+        urlInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updateBatchSummary(s?.toString().orEmpty())
+            }
+        })
 
         pasteButton.setOnClickListener { pasteFromClipboard() }
         fetchButton.setOnClickListener { inspectUrl() }
@@ -522,50 +532,149 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateBatchSummary(raw: String) {
+        if (raw.isBlank()) {
+            urlBatchSummary.visibility = View.GONE
+            return
+        }
+        val batch = YouTubeUrl.parseBatch(raw)
+        val platforms = batch.validUrls
+            .map { YouTubeUrl.platformLabel(it) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val parts = buildList {
+            if (batch.validUrls.isNotEmpty()) {
+                val label = if (batch.validUrls.size == 1) "1 valid link" else "${batch.validUrls.size} valid links"
+                add(if (platforms.isNotEmpty()) "$label (${platforms.joinToString(", ")})" else label)
+            }
+            if (batch.duplicateCount > 0) {
+                add("${batch.duplicateCount} duplicate(s) ignored")
+            }
+            if (batch.invalidLines.isNotEmpty()) {
+                add("${batch.invalidLines.size} unsupported line(s)")
+            }
+        }
+        if (parts.isEmpty()) {
+            urlBatchSummary.visibility = View.GONE
+        } else {
+            urlBatchSummary.text = parts.joinToString(" · ")
+            urlBatchSummary.setTextColor(
+                getColor(if (batch.validUrls.isEmpty()) R.color.xmas_gold else R.color.xmas_text_muted)
+            )
+            urlBatchSummary.visibility = View.VISIBLE
+        }
+    }
+
     private fun inspectUrl() {
         val rawInput = urlInput.text.toString().trim()
-        val urls = YouTubeUrl.extractAll(rawInput)
-        val url = urls.firstOrNull() ?: rawInput
-        if (url.isEmpty()) {
-            Toast.makeText(this, "Please paste a YouTube video or playlist URL", Toast.LENGTH_SHORT).show()
+        if (rawInput.isEmpty()) {
+            Toast.makeText(this, "Please paste a YouTube or public Facebook link", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val batch = YouTubeUrl.parseBatch(rawInput)
+        val urls = batch.validUrls
+        if (urls.isEmpty()) {
+            setBusy(false, "No supported YouTube or Facebook links found. Check your URL and try again.")
             return
         }
 
-        setBusy(true, if (urls.size > 1) "Fetching ${urls.size} links..." else "Fetching video/playlist info...")
+        setBusy(
+            true,
+            if (urls.size > 1) "Analyzing ${urls.size} links..." else "Analyzing link..."
+        )
         playlistControls.visibility = View.GONE
         qualityRow.visibility = View.GONE
         downloadButton.visibility = View.GONE
-        DownloadLog.log("FETCH url=$url")
 
-        activeJob = CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val request = YoutubeDLRequest(url).apply {
-                    addOption("--flat-playlist")
-                    addOption("--dump-single-json")
-                    addOption("--no-warnings")
+        activeJob = uiScope.launch(Dispatchers.IO) {
+            if (urls.size == 1) {
+                val url = urls.first()
+                DownloadLog.log("FETCH url=$url")
+                try {
+                    val request = YoutubeDLRequest(url).apply {
+                        addOption("--flat-playlist")
+                        addOption("--dump-single-json")
+                        addOption("--no-warnings")
+                    }
+                    val response = YoutubeDL.getInstance().execute(request, null, null)
+                    val result = PlaylistParser.parseInspectJson(response.out, url)
+                    DownloadLog.log("FETCH ok playlist=${result.isPlaylist} items=${result.items.size} title=${result.title}")
+
+                    withContext(Dispatchers.Main) {
+                        currentResult = result
+                        adapter.submitList(result.items)
+                        val platform = YouTubeUrl.platformLabel(url)
+                        val prefix = if (platform.isNotEmpty()) "$platform · " else ""
+                        headerTitle.text = if (result.isPlaylist) {
+                            "${prefix}Playlist: ${result.title} (${result.items.size} videos)"
+                        } else {
+                            "$prefix${result.title}"
+                        }
+                        playlistControls.visibility = View.VISIBLE
+                        qualityRow.visibility = View.VISIBLE
+                        downloadButton.visibility = View.VISIBLE
+                        previewArchivedItems(result)
+                        val invalidNote = if (batch.invalidLines.isNotEmpty()) {
+                            " (${batch.invalidLines.size} unsupported line(s) skipped)"
+                        } else {
+                            ""
+                        }
+                        setBusy(false, "Ready. Tap Download to save MP4.$invalidNote")
+                    }
+                } catch (e: Exception) {
+                    DownloadLog.logError("FETCH failed", e.message ?: "Failed to inspect URL", e)
+                    withContext(Dispatchers.Main) {
+                        setBusy(false, friendlyInspectError(url, e))
+                    }
                 }
-                val response = YoutubeDL.getInstance().execute(request, null, null)
-                val result = PlaylistParser.parseInspectJson(response.out, url)
-                DownloadLog.log("FETCH ok playlist=${result.isPlaylist} items=${result.items.size} title=${result.title}")
+            } else {
+                val collected = ArrayList<VideoItem>()
+                val failedNotes = ArrayList<String>()
+                var nextIdx = 1
+                urls.forEachIndexed { pos, url ->
+                    DownloadLog.log("FETCH-BATCH [${pos + 1}/${urls.size}] url=$url")
+                    try {
+                        val request = YoutubeDLRequest(url).apply {
+                            addOption("--flat-playlist")
+                            addOption("--dump-single-json")
+                            addOption("--no-warnings")
+                        }
+                        val response = YoutubeDL.getInstance().execute(request, null, null)
+                        val parsed = PlaylistParser.parseInspectJson(response.out, url)
+                        for (item in parsed.items) {
+                            collected += item.copy(index = nextIdx++)
+                        }
+                    } catch (e: Exception) {
+                        DownloadLog.logError("FETCH-BATCH failed", e.message ?: "Failed to inspect URL", e)
+                        failedNotes += friendlyInspectError(url, e)
+                    }
+                }
 
                 withContext(Dispatchers.Main) {
-                    currentResult = result
-                    adapter.submitList(result.items)
-                    headerTitle.text = if (result.isPlaylist) {
-                        "Playlist: ${result.title} (${result.items.size} videos)"
-                    } else {
-                        "Video: ${result.title}"
+                    if (collected.isEmpty()) {
+                        val msg = failedNotes.firstOrNull()
+                            ?: "Could not read any of the provided links."
+                        setBusy(false, msg)
+                        return@withContext
                     }
+                    val batchResult = InspectResult(
+                        title = "Batch (${collected.size} videos)",
+                        isPlaylist = false,
+                        items = collected
+                    )
+                    currentResult = batchResult
+                    adapter.submitList(collected)
+                    headerTitle.text = "Batch · ${collected.size} video(s) ready"
                     playlistControls.visibility = View.VISIBLE
                     qualityRow.visibility = View.VISIBLE
                     downloadButton.visibility = View.VISIBLE
-                    previewArchivedItems(result)
-                    setBusy(false, "Ready. Tap Download to save to Downloads/YouTubeDownloader.")
-                }
-            } catch (e: Exception) {
-                DownloadLog.logError("FETCH failed", e.message ?: "Failed to inspect URL", e)
-                withContext(Dispatchers.Main) {
-                    setBusy(false, friendlyInspectError(url, e))
+                    previewArchivedItems(batchResult)
+                    val notes = buildList {
+                        add("${collected.size} video(s) ready")
+                        if (failedNotes.isNotEmpty()) add("${failedNotes.size} failed")
+                        if (batch.invalidLines.isNotEmpty()) add("${batch.invalidLines.size} unsupported skipped")
+                    }
+                    setBusy(false, notes.joinToString(" · "))
                 }
             }
         }
@@ -573,15 +682,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun friendlyInspectError(url: String, error: Exception): String {
         val host = runCatching { java.net.URI(url).host }.getOrNull()
-        if (!YouTubeUrl.isFacebookHost(host)) {
-            return "Could not read this link. Check the URL and try again."
-        }
         val detail = error.message.orEmpty().lowercase()
+        if (!YouTubeUrl.isFacebookHost(host)) {
+            return when {
+                "private" in detail || "members-only" in detail || "sign in" in detail ->
+                    "This video is private or requires sign-in."
+                "not available" in detail || "geo" in detail || "country" in detail ->
+                    "This video is not available in your region."
+                "removed" in detail || "deleted" in detail || "unavailable" in detail ->
+                    "This video was deleted or is no longer available."
+                else -> "Could not read this link. Check the URL and try again."
+            }
+        }
         return when {
             "login" in detail || "private" in detail || "sign in" in detail ->
                 "This Facebook video is private or requires login. Use a public video link."
             "group" in detail -> "Group videos are not supported. Use a public Facebook video link."
             "expired" in detail || "token" in detail -> "This Facebook link has expired. Copy a fresh public link."
+            "deleted" in detail || "not found" in detail || "404" in detail ->
+                "This Facebook video was deleted or could not be found."
+            "country" in detail || "region" in detail || "geo" in detail ->
+                "This Facebook video is restricted in your region."
+            "unsupported url" in detail ->
+                "This Facebook link type is not supported. Use a public watch or video link."
             else -> "Facebook could not provide this video. Make sure the post is public and try again."
         }
     }

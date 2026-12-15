@@ -3,7 +3,7 @@
     <string name="home_title">Save videos simply</string>
     <string name="xmas_edition_subtitle">Fast MP4 downloads from YouTube and Facebook</string>
     <string name="update_engine">Update engine</string>
-    <string name="url_hint">Paste a YouTube or Facebook link</string>
+    <string name="url_hint">Paste one or more YouTube / Facebook links (one per line)</string>
     <string name="paste">Paste</string>
     <string name="fetch_info">Analyze link</string>
     <string name="status_idle">Paste a link to get started.</string>

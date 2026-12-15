@@ -22,7 +22,7 @@ object YouTubeUrl {
         "youtube-nocookie.com",
         "www.youtube-nocookie.com"
     )
-    private val FACEBOOK_HOSTS = setOf("facebook.com", "www.facebook.com", "m.facebook.com", "fb.watch")
+    private val FACEBOOK_HOSTS = setOf("facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch")
 
     private val TRAILING_PUNCTUATION = charArrayOf(
         ',', '.', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\''
@@ -35,6 +35,60 @@ object YouTubeUrl {
         host != null && FACEBOOK_HOSTS.contains(host.lowercase())
 
     fun isSupportedHost(host: String?): Boolean = isYouTubeHost(host) || isFacebookHost(host)
+
+    data class BatchParseResult(
+        val validUrls: List<String>,
+        val invalidLines: List<String>,
+        val duplicateCount: Int
+    )
+
+    fun platformLabel(url: String?): String {
+        if (url.isNullOrBlank()) return ""
+        val host = runCatching { URI(url.trim()).host }.getOrNull()
+        return when {
+            isYouTubeHost(host) -> "YouTube"
+            isFacebookHost(host) -> "Facebook"
+            else -> ""
+        }
+    }
+
+    /**
+     * Parses pasted text (single link or multiline batch) into unique valid YouTube/Facebook
+     * URLs, rejected non-empty lines, and a count of duplicate links ignored.
+     */
+    fun parseBatch(text: String?): BatchParseResult {
+        if (text.isNullOrBlank()) {
+            return BatchParseResult(emptyList(), emptyList(), 0)
+        }
+        val seen = LinkedHashSet<String>()
+        val invalid = ArrayList<String>()
+        var duplicates = 0
+
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val matches = URL_REGEX.findAll(line).toList()
+            if (matches.isEmpty()) {
+                invalid += line
+                continue
+            }
+            var lineHadValid = false
+            for (match in matches) {
+                val candidate = match.value.trimEnd(*TRAILING_PUNCTUATION)
+                val host = runCatching { URI(candidate).host }.getOrNull()
+                if (isSupportedHost(host)) {
+                    lineHadValid = true
+                    if (!seen.add(candidate)) {
+                        duplicates++
+                    }
+                }
+            }
+            if (!lineHadValid) {
+                invalid += line
+            }
+        }
+        return BatchParseResult(seen.toList(), invalid, duplicates)
+    }
 
     /** Returns the first supported URL inside shared text. */
     fun extractFirst(text: String?): String? {
