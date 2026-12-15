@@ -45,7 +45,8 @@ enum class ItemStatus { QUEUED, DOWNLOADING, RETRYING, DONE, FAILED, SKIPPED }
 data class ItemState(
     val status: ItemStatus = ItemStatus.QUEUED,
     val percent: Int = 0,
-    val message: String = ""
+    val message: String = "",
+    val title: String = ""
 )
 
 data class DownloadProgressState(
@@ -243,7 +244,7 @@ class DownloadService : Service() {
         fun setItemState(index: Int, status: ItemStatus, percent: Int = 0, message: String = "") {
             val previous = itemStates[index]
             if (previous?.status == status && previous.percent == percent && previous.message == message) return
-            itemStates[index] = ItemState(status, percent, message)
+            itemStates[index] = ItemState(status, percent, message, previous?.title.orEmpty())
             DownloadStateHolder.updateItems(itemStates.toMap())
             persistStates(itemStates)
         }
@@ -256,11 +257,15 @@ class DownloadService : Service() {
             val id = YouTubeUrl.videoId(item.url)
             if (id != null && id in archivedIds) {
                 skipped.add(item)
-                setItemState(item.index, ItemStatus.SKIPPED, 0, "Already downloaded")
+                itemStates[item.index] = ItemState(ItemStatus.SKIPPED, 0, "Already downloaded", item.title)
+                DownloadStateHolder.updateItems(itemStates.toMap())
+                persistStates(itemStates)
                 DownloadLog.log("SKIP [${item.index}/$total] ${item.title} ($id) already in archive")
             } else {
                 pending.add(item)
-                setItemState(item.index, ItemStatus.QUEUED)
+                itemStates[item.index] = ItemState(ItemStatus.QUEUED, title = item.title)
+                DownloadStateHolder.updateItems(itemStates.toMap())
+                persistStates(itemStates)
             }
         }
         finishedCount.set(skipped.size)
@@ -453,7 +458,7 @@ class DownloadService : Service() {
             states.forEach { (index, state) ->
                 put(JSONObject().apply {
                     put("index", index); put("status", state.status.name)
-                    put("percent", state.percent); put("message", state.message)
+                    put("percent", state.percent); put("message", state.message); put("title", state.title)
                 })
             }
         })
@@ -482,7 +487,7 @@ class DownloadService : Service() {
             for (i in 0 until array.length()) {
                 val state = array.optJSONObject(i) ?: continue
                 val status = runCatching { ItemStatus.valueOf(state.optString("status")) }.getOrNull() ?: continue
-                states[state.optInt("index")] = ItemState(status, state.optInt("percent"), state.optString("message"))
+                states[state.optInt("index")] = ItemState(status, state.optInt("percent"), state.optString("message"), state.optString("title"))
             }
         }
         DownloadStateHolder.updateItems(states)

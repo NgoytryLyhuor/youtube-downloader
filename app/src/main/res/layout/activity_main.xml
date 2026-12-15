@@ -357,7 +357,56 @@
                     android:layout_weight="1" />
             </LinearLayout>
 
-            <!-- TAB 3: SETTINGS -->
+            <!-- TAB 3: QUEUE -->
+            <LinearLayout
+                android:id="@+id/queueTab"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="18dp"
+                android:paddingBottom="12dp"
+                android:visibility="gone">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Queue"
+                    android:textColor="@color/xmas_snow_white"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/queueSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Your downloads in one place"
+                    android:textColor="@color/xmas_text_muted"
+                    android:textSize="13sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/queuePauseButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Pause all" android:textAllCaps="false" />
+                    <Button android:id="@+id/queueResumeButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Resume all" android:textAllCaps="false" />
+                     <Button android:id="@+id/queueCancelButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Cancel" android:textAllCaps="false" />
+                     <Button android:id="@+id/queueRetryButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Retry failed" android:textAllCaps="false" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/queueEmptyText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="48dp"
+                    android:gravity="center"
+                    android:text="Your queue is empty"
+                    android:textColor="@color/xmas_text_muted"
+                    android:textSize="16sp" />
+                <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="18dp" android:layout_weight="1">
+                    <LinearLayout android:id="@+id/queueItems" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+                </ScrollView>
+            </LinearLayout>
+
+            <!-- TAB 4: SETTINGS -->
             <ScrollView
                 android:id="@+id/settingsTab"
                 android:layout_width="match_parent"

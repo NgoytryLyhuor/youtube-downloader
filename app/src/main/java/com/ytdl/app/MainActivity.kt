@@ -51,6 +51,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var downloadTab: LinearLayout
     private lateinit var libraryTab: LinearLayout
     private lateinit var settingsTab: ScrollView
+    private lateinit var queueTab: LinearLayout
+    private lateinit var queueItems: LinearLayout
+    private lateinit var queueEmptyText: TextView
+    private lateinit var queueSummary: TextView
+    private lateinit var queuePauseButton: Button
+    private lateinit var queueResumeButton: Button
+    private lateinit var queueCancelButton: Button
+    private lateinit var queueRetryButton: Button
     private lateinit var bottomNav: BottomNavigationView
 
     // Download tab views
@@ -171,6 +179,14 @@ class MainActivity : AppCompatActivity() {
         downloadTab = findViewById(R.id.downloadTab)
         libraryTab = findViewById(R.id.libraryTab)
         settingsTab = findViewById(R.id.settingsTab)
+        queueTab = findViewById(R.id.queueTab)
+        queueItems = findViewById(R.id.queueItems)
+        queueEmptyText = findViewById(R.id.queueEmptyText)
+        queueSummary = findViewById(R.id.queueSummary)
+        queuePauseButton = findViewById(R.id.queuePauseButton)
+        queueResumeButton = findViewById(R.id.queueResumeButton)
+        queueCancelButton = findViewById(R.id.queueCancelButton)
+        queueRetryButton = findViewById(R.id.queueRetryButton)
         bottomNav = findViewById(R.id.bottomNav)
 
         // Responsive edge-to-edge padding while keeping snow/lights full-bleed
@@ -252,6 +268,10 @@ class MainActivity : AppCompatActivity() {
         selectAllButton.setOnClickListener { adapter.selectAll(true) }
         clearAllButton.setOnClickListener { adapter.selectAll(false) }
         downloadButton.setOnClickListener { checkPermissionAndDownload() }
+        queuePauseButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_PAUSE) }
+        queueResumeButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_RESUME) }
+        queueCancelButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_CANCEL) }
+        queueRetryButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_RETRY_ALL) }
 
         libBackButton.setOnClickListener { loadLibraryDir(getBaseDownloadDir()) }
         libRefreshButton.setOnClickListener { loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir()) }
@@ -263,25 +283,30 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_download -> {
                     downloadTab.visibility = View.VISIBLE
                     libraryTab.visibility = View.GONE
+                    queueTab.visibility = View.GONE
                     settingsTab.visibility = View.GONE
                     true
                 }
                 R.id.nav_library -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.VISIBLE
+                    queueTab.visibility = View.GONE
                     settingsTab.visibility = View.GONE
                     openLibrary()
                     true
                 }
                 R.id.nav_queue -> {
-                    downloadTab.visibility = View.VISIBLE
+                    downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.GONE
+                    queueTab.visibility = View.VISIBLE
                     settingsTab.visibility = View.GONE
+                    renderQueue(DownloadStateHolder.itemStates.value)
                     true
                 }
                 R.id.nav_settings -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.GONE
+                    queueTab.visibility = View.GONE
                     settingsTab.visibility = View.VISIBLE
                     true
                 }
@@ -334,8 +359,50 @@ class MainActivity : AppCompatActivity() {
                 // Defer rebinds to the next frame so notifyItemChanged never runs
                 // while the RecyclerView is computing a layout.
                 recyclerView.post { adapter.submitStates(states) }
+                runOnUiThread { renderQueue(states) }
             }
         }
+    }
+
+    private fun renderQueue(states: Map<Int, ItemState>) {
+        queueItems.removeAllViews()
+        val active = states.filterValues { it.status == ItemStatus.QUEUED || it.status == ItemStatus.DOWNLOADING || it.status == ItemStatus.RETRYING || it.status == ItemStatus.FAILED }
+        queueEmptyText.visibility = if (active.isEmpty()) View.VISIBLE else View.GONE
+        queueSummary.text = if (active.isEmpty()) "Nothing is waiting right now" else "${active.size} item(s) in your queue"
+        active.toSortedMap().forEach { (index, state) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 14, 16, 14)
+                setBackgroundResource(R.drawable.bg_frosted_card)
+                val params = LinearLayout.LayoutParams(-1, -2)
+                params.setMargins(0, 0, 0, 10)
+                layoutParams = params
+            }
+            val title = TextView(this).apply {
+                text = state.title.ifBlank { "Video $index" }
+                setTextColor(getColor(R.color.xmas_snow_white))
+                textSize = 15f
+            }
+            val status = TextView(this).apply {
+                text = "${state.status.name.lowercase().replace('_', ' ')} · ${state.percent}%${state.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
+                setTextColor(getColor(R.color.xmas_text_muted))
+                textSize = 12f
+            }
+            card.addView(title)
+            card.addView(status)
+            if (state.status == ItemStatus.DOWNLOADING || state.status == ItemStatus.QUEUED) {
+                val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = state.percent
+                }
+                card.addView(progress)
+            }
+            queueItems.addView(card)
+        }
+    }
+
+    private fun sendQueueAction(action: String) {
+        startService(Intent(this, DownloadService::class.java).setAction(action))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -466,7 +533,7 @@ class MainActivity : AppCompatActivity() {
         for (item in result.items) {
             val id = YouTubeUrl.videoId(item.url)
             if (id != null && id in archived) {
-                states[item.index] = ItemState(ItemStatus.SKIPPED)
+                states[item.index] = ItemState(ItemStatus.SKIPPED, title = item.title)
             }
         }
         DownloadStateHolder.updateItems(states)
