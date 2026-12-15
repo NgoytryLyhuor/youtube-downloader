@@ -11,6 +11,7 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -30,6 +31,8 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class DownloadTaskItem(
     val index: Int,
@@ -48,7 +51,8 @@ data class ItemState(
 data class DownloadProgressState(
     val isRunning: Boolean = false,
     val progress: Int = 0,
-    val statusText: String = ""
+    val statusText: String = "",
+    val isPaused: Boolean = false
 )
 
 object DownloadStateHolder {
@@ -58,8 +62,8 @@ object DownloadStateHolder {
     private val _itemStates = MutableStateFlow<Map<Int, ItemState>>(emptyMap())
     val itemStates: StateFlow<Map<Int, ItemState>> = _itemStates
 
-    fun update(isRunning: Boolean, progress: Int, statusText: String) {
-        _state.value = DownloadProgressState(isRunning, progress, statusText)
+    fun update(isRunning: Boolean, progress: Int, statusText: String, isPaused: Boolean = false) {
+        _state.value = DownloadProgressState(isRunning, progress, statusText, isPaused)
     }
 
     fun updateItems(states: Map<Int, ItemState>) {
@@ -76,6 +80,12 @@ class DownloadService : Service() {
         const val EXTRA_TARGET_DIR = "extra_target_dir"
         const val EXTRA_IS_PLAYLIST = "extra_is_playlist"
         const val EXTRA_QUALITY = "extra_quality"
+        const val ACTION_PAUSE = "com.ytdl.app.action.PAUSE"
+        const val ACTION_RESUME = "com.ytdl.app.action.RESUME"
+        const val ACTION_CANCEL = "com.ytdl.app.action.CANCEL"
+        const val ACTION_RETRY_ALL = "com.ytdl.app.action.RETRY_ALL"
+        private const val PREFS = "download_queue"
+        private const val KEY_RUN = "run"
 
         // yt-dlp's built-in aria2c wrapper already uses -x16 -s16 --min-split-size 1M
         // --file-allocation=none, so no custom aria2 args are needed.
@@ -86,6 +96,7 @@ class DownloadService : Service() {
         private const val MAX_PARALLEL_PLAYLIST_DOWNLOADS = 2
         private const val NOTIFICATION_INTERVAL_MS = 800L
         private const val MEBIBYTE = 1024L * 1024L
+        private const val MIN_FREE_BYTES = 500L * MEBIBYTE
 
         fun start(
             context: Context,
@@ -111,16 +122,50 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile private var paused = false
+    @Volatile private var cancelled = false
+    @Volatile private var lastItems: List<DownloadTaskItem> = emptyList()
+    @Volatile private var lastTargetDir: File? = null
+    @Volatile private var lastPlaylist = false
+    @Volatile private var lastQuality = "1080p"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        restorePersistedRun()
     }
 
     @Suppress("UNCHECKED_CAST")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            val dir = lastTargetDir
+            if (lastItems.isNotEmpty() && dir != null && dir.isDirectory) {
+                val completed = DownloadStateHolder.itemStates.value
+                    .filterValues { it.status == ItemStatus.DONE || it.status == ItemStatus.SKIPPED }
+                    .keys
+                val pending = lastItems.filterNot { it.index in completed }
+                if (pending.isNotEmpty()) startRun(pending, dir, lastPlaylist, lastQuality)
+            }
+            return START_STICKY
+        }
+        when (intent?.action) {
+            ACTION_PAUSE -> { paused = true; publishPaused(); return START_STICKY }
+            ACTION_RESUME -> { paused = false; DownloadStateHolder.update(true, DownloadStateHolder.state.value.progress, "Resuming download..."); return START_STICKY }
+            ACTION_CANCEL -> { cancelled = true; activeJob?.cancel(); clearPersistedRun(); return START_NOT_STICKY }
+            ACTION_RETRY_ALL -> {
+                if (activeJob?.isActive == true) return START_STICKY
+                val retryItems = lastItems.filter { item ->
+                    DownloadStateHolder.itemStates.value[item.index]?.status == ItemStatus.FAILED
+                }
+                val dir = lastTargetDir
+                if (retryItems.isNotEmpty() && dir != null) {
+                    startRun(retryItems, dir, lastPlaylist, lastQuality)
+                }
+                return START_STICKY
+            }
+        }
         val items = intent?.getSerializableExtra(EXTRA_ITEMS) as? ArrayList<DownloadTaskItem>
         val targetPath = intent?.getStringExtra(EXTRA_TARGET_DIR)
         val isPlaylist = intent?.getBooleanExtra(EXTRA_IS_PLAYLIST, false) ?: false
@@ -131,15 +176,33 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
 
-        val targetDir = File(targetPath).apply { mkdirs() }
+        val targetDir = File(targetPath)
+        if ((!targetDir.exists() && !targetDir.mkdirs()) || !targetDir.isDirectory) {
+            DownloadStateHolder.update(false, 0, "Cannot create the download folder.")
+            stopSelf()
+            return START_STICKY
+        }
+        if (!hasEnoughStorage(targetDir)) {
+            DownloadStateHolder.update(false, 0, "Not enough free storage. Free at least 500 MB and try again.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startRun(items, targetDir, isPlaylist, quality)
+        return START_STICKY
+    }
+
+    private fun startRun(items: List<DownloadTaskItem>, targetDir: File, isPlaylist: Boolean, quality: String) {
+        cancelled = false
+        paused = false
+        lastItems = items.toList()
+        lastTargetDir = targetDir
+        lastPlaylist = isPlaylist
+        lastQuality = quality
+        persistRun(items)
         startForeground(NOTIFICATION_ID, buildNotification("Starting $quality download...", 0, true))
         acquireWakeLock()
-
         activeJob?.cancel()
-        activeJob = serviceScope.launch {
-            runDownloads(items, targetDir, isPlaylist, quality)
-        }
-        return START_NOT_STICKY
+        activeJob = serviceScope.launch { runDownloads(items, targetDir, isPlaylist, quality) }
     }
 
     private suspend fun runDownloads(
@@ -182,6 +245,7 @@ class DownloadService : Service() {
             if (previous?.status == status && previous.percent == percent && previous.message == message) return
             itemStates[index] = ItemState(status, percent, message)
             DownloadStateHolder.updateItems(itemStates.toMap())
+            persistStates(itemStates)
         }
 
         // Skip videos that are already recorded in this folder's yt-dlp archive.
@@ -224,6 +288,7 @@ class DownloadService : Service() {
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_DETACH)
             stopSelf()
+            clearPersistedRun()
             return
         }
 
@@ -244,6 +309,8 @@ class DownloadService : Service() {
             repeat(workerCount) {
                 launch {
                     while (true) {
+                        waitIfPaused()
+                        if (cancelled) return@launch
                         val position = nextIndex.getAndIncrement()
                         if (position >= pending.size) break
 
@@ -274,7 +341,15 @@ class DownloadService : Service() {
                         DownloadLog.log("START [${item.index}/$total] title=${item.title}")
                         DownloadLog.log("START [${item.index}/$total] url=${item.url}")
 
-                        val result = downloadItem(
+                         if (cancelled) return@launch
+                         if (!hasEnoughStorage(targetDir)) {
+                             setItemState(item.index, ItemStatus.FAILED, 0, "Not enough free storage")
+                             failed.add(item.title)
+                             activeProgress.remove(item.index)
+                             finishedCount.incrementAndGet()
+                             continue
+                         }
+                         val result = downloadItem(
                             item = item,
                             formatSelector = formatSelector,
                             targetDir = targetDir,
@@ -286,7 +361,8 @@ class DownloadService : Service() {
                             onRetry = onRetry
                         )
 
-                        activeProgress.remove(item.index)
+                         if (cancelled) return@launch
+                         activeProgress.remove(item.index)
                         finishedCount.incrementAndGet()
                         val finalMessage = when {
                             result.success -> "Saved"
@@ -336,6 +412,81 @@ class DownloadService : Service() {
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_DETACH)
         stopSelf()
+        clearPersistedRun()
+    }
+
+    private suspend fun waitIfPaused() {
+        while (paused && !cancelled) {
+            DownloadStateHolder.update(true, DownloadStateHolder.state.value.progress, "Paused", true)
+            updateNotification("Paused", DownloadStateHolder.state.value.progress, false)
+            kotlinx.coroutines.delay(500L)
+        }
+    }
+
+    private fun publishPaused() {
+        DownloadStateHolder.update(true, DownloadStateHolder.state.value.progress, "Paused", true)
+        updateNotification("Paused", DownloadStateHolder.state.value.progress, false)
+    }
+
+    private fun hasEnoughStorage(targetDir: File): Boolean {
+        val stat = StatFs(targetDir.absolutePath)
+        return stat.availableBytes >= MIN_FREE_BYTES
+    }
+
+    private fun preferences() = getSharedPreferences(PREFS, MODE_PRIVATE)
+
+    private fun persistRun(items: List<DownloadTaskItem>) {
+        val json = JSONObject().apply {
+            put(EXTRA_TARGET_DIR, lastTargetDir?.absolutePath)
+            put(EXTRA_IS_PLAYLIST, lastPlaylist)
+            put(EXTRA_QUALITY, lastQuality)
+            put(EXTRA_ITEMS, JSONArray().apply {
+                items.forEach { put(JSONObject().apply { put("index", it.index); put("title", it.title); put("url", it.url) }) }
+            })
+        }
+        preferences().edit().putString(KEY_RUN, json.toString()).apply()
+    }
+
+    private fun persistStates(states: Map<Int, ItemState>) {
+        val run = preferences().getString(KEY_RUN, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        run.put("states", JSONArray().apply {
+            states.forEach { (index, state) ->
+                put(JSONObject().apply {
+                    put("index", index); put("status", state.status.name)
+                    put("percent", state.percent); put("message", state.message)
+                })
+            }
+        })
+        preferences().edit().putString(KEY_RUN, run.toString()).apply()
+    }
+
+    private fun clearPersistedRun() {
+        preferences().edit().remove(KEY_RUN).apply()
+    }
+
+    private fun restorePersistedRun() {
+        val run = preferences().getString(KEY_RUN, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        val jsonItems = run.optJSONArray(EXTRA_ITEMS) ?: return
+        val items = ArrayList<DownloadTaskItem>(jsonItems.length())
+        for (i in 0 until jsonItems.length()) {
+            val item = jsonItems.optJSONObject(i) ?: continue
+            items += DownloadTaskItem(item.optInt("index"), item.optString("title"), item.optString("url"))
+        }
+        if (items.isEmpty()) return
+        lastItems = items
+        lastTargetDir = run.optString(EXTRA_TARGET_DIR).takeIf { it.isNotBlank() }?.let(::File)
+        lastPlaylist = run.optBoolean(EXTRA_IS_PLAYLIST)
+        lastQuality = run.optString(EXTRA_QUALITY, "1080p")
+        val states = mutableMapOf<Int, ItemState>()
+        run.optJSONArray("states")?.let { array ->
+            for (i in 0 until array.length()) {
+                val state = array.optJSONObject(i) ?: continue
+                val status = runCatching { ItemStatus.valueOf(state.optString("status")) }.getOrNull() ?: continue
+                states[state.optInt("index")] = ItemState(status, state.optInt("percent"), state.optString("message"))
+            }
+        }
+        DownloadStateHolder.updateItems(states)
+        // START_STICKY causes Android to call onStartCommand(null) after process death.
     }
 
     private data class DownloadAttemptResult(val success: Boolean, val error: String = "")
@@ -534,6 +685,36 @@ class DownloadService : Service() {
         .setOngoing(ongoing)
         .setOnlyAlertOnce(true)
         .setProgress(100, progress, indeterminate)
+        .addAction(
+            if (DownloadStateHolder.state.value.isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+            if (DownloadStateHolder.state.value.isPaused) "Resume" else "Pause",
+            PendingIntent.getService(
+                this, 1,
+                Intent(this, DownloadService::class.java).setAction(
+                    if (DownloadStateHolder.state.value.isPaused) ACTION_RESUME else ACTION_PAUSE
+                ), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        )
+        .apply {
+            if (!ongoing && DownloadStateHolder.itemStates.value.values.any { it.status == ItemStatus.FAILED }) {
+                addAction(
+                    android.R.drawable.ic_popup_sync, "Retry all",
+                    PendingIntent.getService(
+                        this@DownloadService, 3,
+                        Intent(this@DownloadService, DownloadService::class.java).setAction(ACTION_RETRY_ALL),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+            }
+        }
+        .addAction(
+            android.R.drawable.ic_menu_close_clear_cancel, "Cancel",
+            PendingIntent.getService(
+                this, 2,
+                Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        )
         .setContentIntent(
             PendingIntent.getActivity(
                 this,
