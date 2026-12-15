@@ -544,7 +544,7 @@ class DownloadService : Service() {
                         activeProgress[item.index] = 0
                         setItemState(item.index, ItemStatus.DOWNLOADING, 0, thumbnailUrl = item.thumbnailUrl)
 
-                        val onProgress: (Int, Long) -> Unit = { pct, eta ->
+                        val onProgress: (Int, Long, String) -> Unit = { pct, eta, line ->
                             if (cancelled || item.index in cancelledItems) throw ItemCancelledException()
                             // youtubedl-android does not expose a native process SIGSTOP/pause API,
                             // so pausing here suspends callback handling cleanly without busy-spinning.
@@ -558,10 +558,12 @@ class DownloadService : Service() {
                             if (cancelled || item.index in cancelledItems) throw ItemCancelledException()
                             val percent = pct.coerceIn(0, 100)
                             activeProgress[item.index] = percent
-                            val speedText = itemStates[item.index]?.speed.orEmpty()
+                            val parsedSpeed = QueueFormatters.parseSpeed(line)
+                            val speedText = parsedSpeed.ifBlank { itemStates[item.index]?.speed.orEmpty() }
                             setItemState(item.index, ItemStatus.DOWNLOADING, percent, speed = speedText, etaSeconds = eta)
                             val overall = overallProgress()
-                            val etaText = if (eta > 0) " - ETA ${eta}s" else ""
+                            val formattedEta = QueueFormatters.formatEta(eta)
+                            val etaText = if (formattedEta.isNotEmpty()) " - ETA $formattedEta" else ""
                             publish(
                                 "[${item.index}/$total] ${item.title}\n$percent%$etaText - Overall $overall%",
                                 overall,
@@ -570,7 +572,7 @@ class DownloadService : Service() {
                         }
                         val onMessage: (String) -> Unit = { message ->
                             DownloadLog.log("MSG [${item.index}/$total] $message")
-                            val speed = Regex("(?i)(?:at|speed[: ])\\s*([0-9.]+\\s*(?:KiB/s|MiB/s|GiB/s|KB/s|MB/s))").find(message)?.groupValues?.get(1).orEmpty()
+                            val speed = QueueFormatters.parseSpeed(message)
                             if (speed.isNotBlank()) {
                                 val current = itemStates[item.index]
                                 if (current != null) {
@@ -765,7 +767,7 @@ class DownloadService : Service() {
         isPlaylist: Boolean,
         total: Int,
         archivePath: String,
-        onProgress: (Int, Long) -> Unit,
+        onProgress: (Int, Long, String) -> Unit,
         onMessage: (String) -> Unit,
         onRetry: () -> Unit
     ): DownloadAttemptResult {
@@ -897,7 +899,7 @@ class DownloadService : Service() {
         useAria2: Boolean,
         total: Int,
         archivePath: String,
-        onProgress: (Int, Long) -> Unit,
+        onProgress: (Int, Long, String) -> Unit,
         onMessage: (String) -> Unit
     ) {
         val request = YoutubeDLRequest(item.url).apply {
@@ -932,7 +934,7 @@ class DownloadService : Service() {
 
         YoutubeDL.getInstance().execute(request, null) { progress, etaInSeconds, line ->
             if (progress >= 0f) {
-                onProgress(progress.toInt().coerceIn(0, 100), etaInSeconds)
+                onProgress(progress.toInt().coerceIn(0, 100), etaInSeconds, line)
             } else if (line.isNotBlank()) {
                 onMessage("[${item.index}/$total] $line")
             }

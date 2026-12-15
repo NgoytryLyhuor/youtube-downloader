@@ -58,7 +58,10 @@ class QueueAdapter(
                 add(state.speed)
             }
             if (state.status == ItemStatus.DOWNLOADING && state.etaSeconds > 0L) {
-                add(context.getString(R.string.queue_eta_seconds, state.etaSeconds))
+                val eta = QueueFormatters.formatEta(state.etaSeconds)
+                if (eta.isNotEmpty()) {
+                    add(context.getString(R.string.queue_eta_formatted, eta))
+                }
             }
             if (state.message.isNotBlank() && !state.message.equals(statusLabel, ignoreCase = true)) {
                 add(state.message)

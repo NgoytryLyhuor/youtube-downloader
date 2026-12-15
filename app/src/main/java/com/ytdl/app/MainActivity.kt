@@ -379,17 +379,11 @@ class MainActivity : AppCompatActivity() {
         queueRecyclerView.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
         queueClearFinishedButton.visibility = if (finishedCount > 0) View.VISIBLE else View.GONE
 
-        val summaryParts = buildList {
-            if (downloadingCount > 0) add("$downloadingCount downloading")
-            if (pausedCount > 0) add("$pausedCount paused")
-            if (waitingCount > 0) add("$waitingCount waiting")
-            if (failedCount > 0) add("$failedCount failed")
-            if (finishedCount > 0 && activeCount == 0 && failedCount == 0) add("$finishedCount finished")
-        }
-        queueSummary.text = if (summaryParts.isEmpty()) {
+        val summaryText = QueueFormatters.buildQueueSummary(values)
+        queueSummary.text = if (summaryText.isEmpty()) {
             getString(R.string.queue_summary_empty)
         } else {
-            summaryParts.joinToString(" · ")
+            summaryText
         }
 
         queuePauseButton.isEnabled = (downloadingCount + waitingCount) > 0
