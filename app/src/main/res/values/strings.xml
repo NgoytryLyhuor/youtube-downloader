@@ -115,7 +115,7 @@
     <string name="storage_permission_old">Storage permission is needed to open videos saved before the last install</string>
     <string name="file_unavailable">This file is no longer available.</string>
     <string name="cancel_download_title">Cancel download?</string>
-    <string name="stop_downloading">Stop downloading '%1$s'?</string>
+    <string name="stop_downloading">Stop downloading \'%1$s\'?</string>
     <string name="cancel_download">Cancel download</string>
     <string name="keep">Keep</string>
     <string name="cancel_all_downloads_title">Cancel all downloads?</string>
@@ -136,9 +136,9 @@
     <string name="delete_folder_title">Folder</string>
     <string name="delete_video_title">Video</string>
     <string name="delete_title">Delete %1$s?</string>
-    <string name="delete_message">Remove '%1$s' from your phone?</string>
+    <string name="delete_message">Remove \'%1$s\' from your phone?</string>
     <string name="delete">Delete</string>
-    <string name="delete_error">Could not delete '%1$s'.</string>
+    <string name="delete_error">Could not delete \'%1$s\'.</string>
     <string name="cancel">Cancel</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <string name="paste_supported_link">Please paste a YouTube or public Facebook link</string>
@@ -148,7 +148,7 @@
     <string name="ready_download">Ready. Tap Download to save MP4.%1$s</string>
     <string name="download_running">A download is already running.</string>
     <string name="wifi_only_title">Wi-Fi only is ON</string>
-    <string name="wifi_only_message">You're on mobile data. Download anyway?</string>
+    <string name="wifi_only_message">You\'re on mobile data. Download anyway?</string>
     <string name="download_anyway">Download anyway</string>
     <string name="clear_history_title">Clear download history?</string>
     <string name="clear_history_message">Videos you already downloaded can be downloaded again. Your files are not deleted.</string>
