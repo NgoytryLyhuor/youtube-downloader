@@ -47,6 +47,15 @@ object YouTubeUrl {
         return null
     }
 
+    fun extractAll(text: String?): List<String> {
+        if (text.isNullOrBlank()) return emptyList()
+        return URL_REGEX.findAll(text).mapNotNull { match ->
+            val candidate = match.value.trimEnd(*TRAILING_PUNCTUATION)
+            val host = runCatching { URI(candidate).host }.getOrNull()
+            candidate.takeIf { isSupportedHost(host) }
+        }.distinct().toList()
+    }
+
     /** Extracts the YouTube video id from watch, youtu.be, shorts, live, embed or v URLs. */
     fun videoId(url: String?): String? {
         if (url.isNullOrBlank()) return null

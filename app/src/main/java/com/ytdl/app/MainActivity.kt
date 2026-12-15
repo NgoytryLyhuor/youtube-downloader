@@ -494,13 +494,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun inspectUrl() {
-        val url = urlInput.text.toString().trim()
+        val rawInput = urlInput.text.toString().trim()
+        val urls = YouTubeUrl.extractAll(rawInput)
+        val url = urls.firstOrNull() ?: rawInput
         if (url.isEmpty()) {
             Toast.makeText(this, "Please paste a YouTube video or playlist URL", Toast.LENGTH_SHORT).show()
             return
         }
 
-        setBusy(true, "Fetching video/playlist info...")
+        setBusy(true, if (urls.size > 1) "Fetching ${urls.size} links..." else "Fetching video/playlist info...")
         playlistControls.visibility = View.GONE
         qualityRow.visibility = View.GONE
         downloadButton.visibility = View.GONE
@@ -534,9 +536,24 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 DownloadLog.logError("FETCH failed", e.message ?: "Failed to inspect URL", e)
                 withContext(Dispatchers.Main) {
-                    setBusy(false, "Error: ${e.message ?: "Failed to inspect URL"}")
+                    setBusy(false, friendlyInspectError(url, e))
                 }
             }
+        }
+    }
+
+    private fun friendlyInspectError(url: String, error: Exception): String {
+        val host = runCatching { java.net.URI(url).host }.getOrNull()
+        if (!YouTubeUrl.isFacebookHost(host)) {
+            return "Could not read this link. Check the URL and try again."
+        }
+        val detail = error.message.orEmpty().lowercase()
+        return when {
+            "login" in detail || "private" in detail || "sign in" in detail ->
+                "This Facebook video is private or requires login. Use a public video link."
+            "group" in detail -> "Group videos are not supported. Use a public Facebook video link."
+            "expired" in detail || "token" in detail -> "This Facebook link has expired. Copy a fresh public link."
+            else -> "Facebook could not provide this video. Make sure the post is public and try again."
         }
     }
 
