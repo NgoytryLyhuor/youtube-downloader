@@ -1,9 +1,11 @@
 package com.ytdl.app
 
 import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 
 /**
- * Thin wrapper around SharedPreferences for the app's toggles.
+ * Thin wrapper around SharedPreferences for the app's toggles and appearance preferences.
  * Every getter reads the saved value immediately so a change made in the
  * Settings tab is picked up by the next download or player screen.
  */
@@ -12,6 +14,16 @@ object AppSettings {
     private const val KEY_WIFI_ONLY = "wifi_only"
     private const val KEY_PIP_ENABLED = "pip_enabled"
     private const val KEY_BATTERY_SAVER = "battery_saver"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_LANGUAGE = "app_language"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+
+    const val THEME_SYSTEM = "system"
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+
+    const val LANG_EN = "en"
+    const val LANG_KM = "km"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -32,5 +44,41 @@ object AppSettings {
 
     fun setBatterySaver(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_BATTERY_SAVER, value).apply()
+    }
+
+    fun themeMode(context: Context): String =
+        prefs(context).getString(KEY_THEME_MODE, THEME_DARK) ?: THEME_DARK
+
+    fun setThemeMode(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_THEME_MODE, mode).apply()
+        applyTheme(mode)
+    }
+
+    fun applyTheme(mode: String) {
+        val nightMode = when (mode) {
+            THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        }
+        AppCompatDelegate.setDefaultNightMode(nightMode)
+    }
+
+    fun language(context: Context): String =
+        prefs(context).getString(KEY_LANGUAGE, LANG_EN) ?: LANG_EN
+
+    fun setLanguage(context: Context, lang: String) {
+        prefs(context).edit().putString(KEY_LANGUAGE, lang).apply()
+        applyLanguage(lang)
+    }
+
+    fun applyLanguage(lang: String) {
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
+    }
+
+    fun onboardingCompleted(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ONBOARDING_COMPLETED, false)
+
+    fun setOnboardingCompleted(context: Context, completed: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
     }
 }

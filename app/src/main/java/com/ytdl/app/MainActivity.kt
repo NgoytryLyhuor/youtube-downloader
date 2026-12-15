@@ -92,6 +92,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryRecyclerView: RecyclerView
 
     // Settings tab views
+    private lateinit var themeSpinner: Spinner
+    private lateinit var languageSpinner: Spinner
     private lateinit var wifiOnlySwitch: SwitchCompat
     private lateinit var pipSwitch: SwitchCompat
     private lateinit var batterySaverSwitch: SwitchCompat
@@ -178,6 +180,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AppSettings.onboardingCompleted(this) &&
+            intent?.action != Intent.ACTION_SEND &&
+            intent?.action != Intent.ACTION_VIEW
+        ) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
@@ -267,6 +277,8 @@ class MainActivity : AppCompatActivity() {
         })
 
         // Settings tab bindings
+        themeSpinner = findViewById(R.id.themeSpinner)
+        languageSpinner = findViewById(R.id.languageSpinner)
         wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch)
         pipSwitch = findViewById(R.id.pipSwitch)
         batterySaverSwitch = findViewById(R.id.batterySaverSwitch)
@@ -383,6 +395,54 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindSettings() {
+        val themeValues = listOf(AppSettings.THEME_SYSTEM, AppSettings.THEME_LIGHT, AppSettings.THEME_DARK)
+        val themeLabels = listOf("System", "Light", "Dark")
+        themeSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            themeLabels
+        )
+        val initialThemeIdx = themeValues.indexOf(AppSettings.themeMode(this)).coerceAtLeast(0)
+        themeSpinner.setSelection(initialThemeIdx, false)
+        themeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            private var ready = false
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                if (!ready) {
+                    ready = true
+                    return
+                }
+                val selected = themeValues[pos]
+                if (selected != AppSettings.themeMode(this@MainActivity)) {
+                    AppSettings.setThemeMode(this@MainActivity, selected)
+                }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+
+        val langValues = listOf(AppSettings.LANG_EN, AppSettings.LANG_KM)
+        val langLabels = listOf("English", "ភាសាខ្មែរ")
+        languageSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            langLabels
+        )
+        val initialLangIdx = langValues.indexOf(AppSettings.language(this)).coerceAtLeast(0)
+        languageSpinner.setSelection(initialLangIdx, false)
+        languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            private var ready = false
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                if (!ready) {
+                    ready = true
+                    return
+                }
+                val selected = langValues[pos]
+                if (selected != AppSettings.language(this@MainActivity)) {
+                    AppSettings.setLanguage(this@MainActivity, selected)
+                }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+
         wifiOnlySwitch.isChecked = AppSettings.wifiOnly(this)
         wifiOnlySwitch.setOnCheckedChangeListener { _, checked ->
             AppSettings.setWifiOnly(this, checked)

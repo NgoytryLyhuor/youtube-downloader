@@ -10,6 +10,8 @@ import com.yausername.youtubedl_android.YoutubeDLException
 class YtdlApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppSettings.applyTheme(AppSettings.themeMode(this))
+        AppSettings.applyLanguage(AppSettings.language(this))
         try {
             YoutubeDL.getInstance().init(this)
             FFmpeg.getInstance().init(this)

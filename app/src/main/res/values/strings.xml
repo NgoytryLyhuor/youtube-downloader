@@ -23,12 +23,16 @@
     <string name="nav_queue">Queue</string>
     <string name="nav_settings">Settings</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_desc">Choose System, Light, or Dark appearance</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_desc">Switch between English and Khmer</string>
     <string name="settings_wifi_only">Wi-Fi only</string>
     <string name="settings_wifi_only_desc">Block downloads on mobile data</string>
     <string name="settings_pip">Picture-in-Picture</string>
     <string name="settings_pip_desc">Keep playing in a floating window (Android 8+)</string>
     <string name="settings_battery">Battery saver</string>
-    <string name="settings_battery_desc">Pause the snow animation</string>
+    <string name="settings_battery_desc">Reduce visual effects to save battery</string>
     <string name="settings_clear_history">🗑 Clear download history</string>
     <string name="settings_export_log">📄 Save / share download log</string>
     <string name="settings_view_log">📋 View download log</string>
@@ -55,4 +59,13 @@
     <string name="queue_video_fallback">Video %1$d</string>
     <string name="queue_eta_seconds">ETA %1$ds</string>
     <string name="queue_eta_formatted">ETA %1$s</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_step1_title">Paste any link</string>
+    <string name="onboarding_step1_desc">Drop a YouTube video, playlist, or public Facebook link — or paste multiple links at once.</string>
+    <string name="onboarding_step2_title">Save crisp MP4</string>
+    <string name="onboarding_step2_desc">Choose your preferred quality and download straight to your device in MP4 format.</string>
+    <string name="onboarding_step3_title">Track &amp; watch offline</string>
+    <string name="onboarding_step3_desc">Pause, resume, or retry items in Queue, then play and manage everything in your Library.</string>
 </resources>
