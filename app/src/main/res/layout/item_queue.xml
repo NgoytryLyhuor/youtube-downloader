@@ -3,12 +3,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    android:background="@drawable/bg_frosted_card"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/bg_card_compact"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="10dp">
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -18,8 +18,8 @@
 
         <ImageView
             android:id="@+id/queueThumbnail"
-            android:layout_width="88dp"
-            android:layout_height="50dp"
+            android:layout_width="68dp"
+            android:layout_height="40dp"
             android:background="@drawable/bg_thumb_placeholder"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
@@ -27,7 +27,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -38,7 +38,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:textColor="@color/flow_text_primary"
-                android:textSize="14sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -49,7 +49,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:textColor="@color/flow_text_muted"
-                android:textSize="12sp" />
+                android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -57,8 +57,8 @@
         android:id="@+id/queueItemProgress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="5dp"
+        android:layout_marginTop="6dp"
         android:max="100"
         android:progressDrawable="@drawable/progress_festive"
         android:visibility="gone" />
@@ -67,35 +67,35 @@
         android:id="@+id/queueItemActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:gravity="end"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/queueItemPrimaryBtn"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="30dp"
             android:background="@drawable/bg_frosted_pill"
-            android:minWidth="84dp"
-            android:minHeight="40dp"
-            android:paddingHorizontal="14dp"
+            android:minWidth="62dp"
+            android:minHeight="0dp"
+            android:paddingHorizontal="10dp"
             android:textAllCaps="false"
             android:textColor="@color/flow_text_primary"
-            android:textSize="12sp"
+            android:textSize="10sp"
             app:backgroundTint="@null" />
 
         <Button
             android:id="@+id/queueItemSecondaryBtn"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_frosted_pill"
-            android:minWidth="84dp"
-            android:minHeight="40dp"
-            android:paddingHorizontal="14dp"
+            android:minWidth="62dp"
+            android:minHeight="0dp"
+            android:paddingHorizontal="10dp"
             android:textAllCaps="false"
             android:textColor="@color/flow_text_muted"
-            android:textSize="12sp"
+            android:textSize="10sp"
             app:backgroundTint="@null" />
     </LinearLayout>
 

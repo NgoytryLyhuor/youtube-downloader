@@ -50,7 +50,7 @@ object AppSettings {
         prefs(context).getString(KEY_THEME_MODE, THEME_DARK) ?: THEME_DARK
 
     fun setThemeMode(context: Context, mode: String) {
-        prefs(context).edit().putString(KEY_THEME_MODE, mode).apply()
+        prefs(context).edit().putString(KEY_THEME_MODE, mode).commit()
         applyTheme(mode)
     }
 
@@ -67,7 +67,7 @@ object AppSettings {
         prefs(context).getString(KEY_LANGUAGE, LANG_EN) ?: LANG_EN
 
     fun setLanguage(context: Context, lang: String) {
-        prefs(context).edit().putString(KEY_LANGUAGE, lang).apply()
+        prefs(context).edit().putString(KEY_LANGUAGE, lang).commit()
         applyLanguage(lang)
     }
 

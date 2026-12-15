@@ -92,8 +92,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryRecyclerView: RecyclerView
 
     // Settings tab views
-    private lateinit var themeSpinner: Spinner
-    private lateinit var languageSpinner: Spinner
+    private lateinit var themeSystemBtn: Button
+    private lateinit var themeLightBtn: Button
+    private lateinit var themeDarkBtn: Button
+    private lateinit var langEnBtn: Button
+    private lateinit var langKmBtn: Button
     private lateinit var wifiOnlySwitch: SwitchCompat
     private lateinit var pipSwitch: SwitchCompat
     private lateinit var batterySaverSwitch: SwitchCompat
@@ -277,8 +280,11 @@ class MainActivity : AppCompatActivity() {
         })
 
         // Settings tab bindings
-        themeSpinner = findViewById(R.id.themeSpinner)
-        languageSpinner = findViewById(R.id.languageSpinner)
+        themeSystemBtn = findViewById(R.id.themeSystemBtn)
+        themeLightBtn = findViewById(R.id.themeLightBtn)
+        themeDarkBtn = findViewById(R.id.themeDarkBtn)
+        langEnBtn = findViewById(R.id.langEnBtn)
+        langKmBtn = findViewById(R.id.langKmBtn)
         wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch)
         pipSwitch = findViewById(R.id.pipSwitch)
         batterySaverSwitch = findViewById(R.id.batterySaverSwitch)
@@ -402,53 +408,62 @@ class MainActivity : AppCompatActivity() {
         settingsTab.visibility = if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
     }
 
+    private fun styleSegmentButton(button: Button, selected: Boolean) {
+        if (selected) {
+            button.setBackgroundResource(R.drawable.bg_btn_cranberry)
+            button.setTextColor(android.graphics.Color.WHITE)
+        } else {
+            button.setBackgroundResource(R.drawable.bg_frosted_pill)
+            button.setTextColor(getColor(R.color.flow_text_primary))
+        }
+    }
+
+    private fun refreshSegmentHighlights() {
+        val currentTheme = AppSettings.themeMode(this)
+        styleSegmentButton(themeSystemBtn, currentTheme == AppSettings.THEME_SYSTEM)
+        styleSegmentButton(themeLightBtn, currentTheme == AppSettings.THEME_LIGHT)
+        styleSegmentButton(themeDarkBtn, currentTheme == AppSettings.THEME_DARK)
+
+        val currentLang = AppSettings.language(this)
+        styleSegmentButton(langEnBtn, currentLang == AppSettings.LANG_EN)
+        styleSegmentButton(langKmBtn, currentLang == AppSettings.LANG_KM)
+    }
+
     private fun bindSettings() {
-        val themeValues = listOf(AppSettings.THEME_SYSTEM, AppSettings.THEME_LIGHT, AppSettings.THEME_DARK)
-        val themeLabels = listOf("System", "Light", "Dark")
-        themeSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            themeLabels
-        )
-        val initialThemeIdx = themeValues.indexOf(AppSettings.themeMode(this)).coerceAtLeast(0)
-        themeSpinner.setSelection(initialThemeIdx, false)
-        themeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            private var ready = false
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (!ready) {
-                    ready = true
-                    return
-                }
-                val selected = themeValues[pos]
-                if (selected != AppSettings.themeMode(this@MainActivity)) {
-                    AppSettings.setThemeMode(this@MainActivity, selected)
-                }
+        refreshSegmentHighlights()
+
+        themeSystemBtn.setOnClickListener {
+            if (AppSettings.themeMode(this) != AppSettings.THEME_SYSTEM) {
+                AppSettings.setThemeMode(this, AppSettings.THEME_SYSTEM)
+                refreshSegmentHighlights()
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        themeLightBtn.setOnClickListener {
+            if (AppSettings.themeMode(this) != AppSettings.THEME_LIGHT) {
+                AppSettings.setThemeMode(this, AppSettings.THEME_LIGHT)
+                refreshSegmentHighlights()
+            }
+        }
+        themeDarkBtn.setOnClickListener {
+            if (AppSettings.themeMode(this) != AppSettings.THEME_DARK) {
+                AppSettings.setThemeMode(this, AppSettings.THEME_DARK)
+                refreshSegmentHighlights()
+            }
         }
 
-        val langValues = listOf(AppSettings.LANG_EN, AppSettings.LANG_KM)
-        val langLabels = listOf("English", "ភាសាខ្មែរ")
-        languageSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            langLabels
-        )
-        val initialLangIdx = langValues.indexOf(AppSettings.language(this)).coerceAtLeast(0)
-        languageSpinner.setSelection(initialLangIdx, false)
-        languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            private var ready = false
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (!ready) {
-                    ready = true
-                    return
-                }
-                val selected = langValues[pos]
-                if (selected != AppSettings.language(this@MainActivity)) {
-                    AppSettings.setLanguage(this@MainActivity, selected)
-                }
+        langEnBtn.setOnClickListener {
+            if (AppSettings.language(this) != AppSettings.LANG_EN) {
+                AppSettings.setLanguage(this, AppSettings.LANG_EN)
+                refreshSegmentHighlights()
+                recreate()
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        langKmBtn.setOnClickListener {
+            if (AppSettings.language(this) != AppSettings.LANG_KM) {
+                AppSettings.setLanguage(this, AppSettings.LANG_KM)
+                refreshSegmentHighlights()
+                recreate()
+            }
         }
 
         wifiOnlySwitch.isChecked = AppSettings.wifiOnly(this)

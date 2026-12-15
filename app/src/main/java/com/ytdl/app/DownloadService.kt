@@ -824,10 +824,13 @@ class DownloadService : Service() {
         onMessage: (String) -> Unit,
         onRetry: () -> Unit
     ): DownloadAttemptResult {
+        // Android ext4/f2fs enforces a 255-byte filename limit (NOT characters). Multi-byte
+        // UTF-8 scripts like Khmer use 3 bytes/char, so .110B/.120B keeps both final files
+        // and intermediate .fNNN.mp4.part files safely under the limit.
         val template = if (isPlaylist) {
-            "%02d - %%(title)s.%%(ext)s".format(item.index)
+            "%02d - %%(title).110B.%%(ext)s".format(item.index)
         } else {
-            "%(title)s.%(ext)s"
+            "%(title).120B.%(ext)s"
         }
 
         // A previous failed attempt can leave a preallocated .fNNN stream file that looks
