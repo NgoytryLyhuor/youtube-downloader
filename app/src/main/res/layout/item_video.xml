@@ -1,25 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    android:background="@drawable/bg_video_card"
+    android:layout_marginBottom="@dimen/space_xs"
+    android:background="@drawable/bg_card_compact"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="10dp"
-    android:paddingVertical="10dp">
+    android:paddingHorizontal="@dimen/list_card_padding_h"
+    android:paddingVertical="@dimen/list_card_padding_v">
 
     <CheckBox
         android:id="@+id/itemCheckBox"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:minWidth="36dp"
+        android:minHeight="36dp"
         android:buttonTint="@color/flow_secondary" />
 
     <ImageView
         android:id="@+id/itemThumbnail"
-        android:layout_width="76dp"
-        android:layout_height="46dp"
-        android:layout_marginStart="4dp"
+        android:layout_width="@dimen/thumb_width"
+        android:layout_height="@dimen/thumb_height"
+        android:layout_marginStart="2dp"
         android:background="@drawable/bg_thumb_placeholder"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop" />
@@ -27,24 +30,22 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="@dimen/space_sm"
         android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/itemTitle"
+            style="@style/TextAppearance.FlowSave.CardTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@color/flow_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:maxLines="2" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="@dimen/space_xxs"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -53,10 +54,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_frosted_input"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="3dp"
+                android:includeFontPadding="true"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp"
                 android:textColor="@color/flow_text_secondary"
-                android:textSize="11sp"
+                android:textSize="@dimen/text_badge"
                 android:textStyle="bold" />
 
             <TextView
@@ -65,10 +67,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_frosted_input"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp"
                 android:textColor="@color/flow_text_secondary"
-                android:textSize="11sp"
+                android:textSize="@dimen/text_badge"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
@@ -77,27 +82,25 @@
             android:id="@+id/itemProgress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_marginTop="5dp"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
             android:max="100"
             android:progressDrawable="@drawable/progress_festive"
             android:visibility="gone" />
 
         <Button
             android:id="@+id/itemRetry"
+            style="@style/Widget.FlowSave.Button.Pill"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:layout_marginTop="5dp"
-            android:background="@drawable/bg_frosted_pill"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:paddingHorizontal="12dp"
-            android:text="Retry"
-            android:textAllCaps="false"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:minHeight="@dimen/btn_inline_min_height"
+            android:text="@string/queue_action_retry"
             android:textColor="@color/flow_accent_warm"
-            android:textSize="11sp"
+            android:textSize="@dimen/text_meta"
+            android:textStyle="bold"
             android:visibility="gone"
-            android:backgroundTint="#33F4C95D" />
+            app:backgroundTint="@null" />
     </LinearLayout>
 
 </LinearLayout>

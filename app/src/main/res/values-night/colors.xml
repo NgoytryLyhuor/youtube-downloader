@@ -15,6 +15,8 @@
     <color name="flow_primary_tint">#297E60FF</color>
     <color name="flow_secondary">#18C8A0</color>
     <color name="flow_secondary_dark">#109477</color>
+    <color name="flow_btn_teal_start">#0A8569</color>
+    <color name="flow_btn_teal_end">#06634E</color>
     <color name="flow_accent_warm">#FFB86B</color>
     <color name="flow_danger">#FF6B7A</color>
     <color name="flow_danger_bg">#26FF5A6B</color>

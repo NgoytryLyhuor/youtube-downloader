@@ -5,16 +5,15 @@
     android:viewportWidth="160"
     android:viewportHeight="90">
     <path
-        android:strokeColor="#4DA8DADC"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.5"
-        android:pathData="M80,32 L80,58 M69,38.5 L91,51.5 M91,38.5 L69,51.5" />
+        android:fillColor="@color/flow_bg_light"
+        android:pathData="M0,0h160v90h-160z" />
+    <!-- Rounded Media Frame -->
     <path
-        android:strokeColor="#33A8DADC"
-        android:strokeLineCap="round"
-        android:strokeWidth="2"
-        android:pathData="M80,32 L76,28 M80,32 L84,28 M80,58 L76,62 M80,58 L84,62" />
+        android:pathData="M56,27 L104,27 C107.3,27 110,29.7 110,33 L110,57 C110,60.3 107.3,63 104,63 L56,63 C52.7,63 50,60.3 50,57 L50,33 C50,29.7 52.7,27 56,27 Z"
+        android:strokeColor="@color/flow_text_muted"
+        android:strokeWidth="2.2" />
+    <!-- Play Triangle -->
     <path
-        android:fillColor="#66A8DADC"
-        android:pathData="M80,45 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+        android:fillColor="@color/flow_text_muted"
+        android:pathData="M74,37 L90,45 L74,53 Z" />
 </vector>

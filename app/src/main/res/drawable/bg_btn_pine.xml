@@ -5,8 +5,8 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="0"
-                android:startColor="@color/flow_secondary"
-                android:endColor="@color/flow_secondary_dark" />
+                android:startColor="@color/flow_btn_teal_start"
+                android:endColor="@color/flow_btn_teal_end" />
             <corners android:radius="@dimen/radius_input" />
         </shape>
     </item>

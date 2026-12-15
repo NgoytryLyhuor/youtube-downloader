@@ -15,6 +15,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -32,6 +33,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -53,7 +55,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryTab: LinearLayout
     private lateinit var settingsTab: ScrollView
     private lateinit var queueTab: LinearLayout
+    private lateinit var queueBulkStrip: HorizontalScrollView
     private lateinit var queueRecyclerView: RecyclerView
+    private lateinit var queueEmptyContainer: LinearLayout
     private lateinit var queueEmptyText: TextView
     private lateinit var queueSummary: TextView
     private lateinit var queuePauseButton: Button
@@ -74,9 +78,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var headerTitle: TextView
     private lateinit var selectAllButton: Button
     private lateinit var clearAllButton: Button
+    private lateinit var downloadEmptyContainer: LinearLayout
     private lateinit var recyclerView: RecyclerView
     private lateinit var qualityRow: LinearLayout
-    private lateinit var qualitySpinner: Spinner
+    private lateinit var qualityBtn: Button
     private lateinit var downloadButton: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
@@ -86,8 +91,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libHeaderTitle: TextView
     private lateinit var libRefreshButton: Button
     private lateinit var libSearchInput: EditText
-    private lateinit var libFilterSpinner: Spinner
-    private lateinit var libSortSpinner: Spinner
+    private lateinit var libFilterAllBtn: Button
+    private lateinit var libFilterVideosBtn: Button
+    private lateinit var libFilterFoldersBtn: Button
+    private lateinit var libSortBtn: Button
+    private lateinit var libEmptyContainer: LinearLayout
     private lateinit var libEmptyText: TextView
     private lateinit var libraryRecyclerView: RecyclerView
 
@@ -97,6 +105,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var themeDarkBtn: Button
     private lateinit var langEnBtn: Button
     private lateinit var langKmBtn: Button
+    private lateinit var wifiOnlyRow: LinearLayout
+    private lateinit var pipRow: LinearLayout
+    private lateinit var batterySaverRow: LinearLayout
     private lateinit var wifiOnlySwitch: SwitchCompat
     private lateinit var pipSwitch: SwitchCompat
     private lateinit var batterySaverSwitch: SwitchCompat
@@ -110,6 +121,9 @@ class MainActivity : AppCompatActivity() {
     private var activeJob: Job? = null
     private var currentLibraryDir: File? = null
     private var currentLibraryFiles: List<File> = emptyList()
+    private var currentLibFilter: Int = 0 // 0=All, 1=Videos, 2=Folders
+    private var currentLibSort: Int = 0   // 0=Newest, 1=Oldest, 2=Name, 3=Size
+    private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -201,7 +215,9 @@ class MainActivity : AppCompatActivity() {
         libraryTab = findViewById(R.id.libraryTab)
         settingsTab = findViewById(R.id.settingsTab)
         queueTab = findViewById(R.id.queueTab)
+        queueBulkStrip = findViewById(R.id.queueBulkStrip)
         queueRecyclerView = findViewById(R.id.queueRecyclerView)
+        queueEmptyContainer = findViewById(R.id.queueEmptyContainer)
         queueEmptyText = findViewById(R.id.queueEmptyText)
         queueSummary = findViewById(R.id.queueSummary)
         queuePauseButton = findViewById(R.id.queuePauseButton)
@@ -211,12 +227,22 @@ class MainActivity : AppCompatActivity() {
         queueClearFinishedButton = findViewById(R.id.queueClearFinishedButton)
         bottomNav = findViewById(R.id.bottomNav)
 
-        // Responsive edge-to-edge padding while keeping ambient background full-bleed
+        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isNight
+            isAppearanceLightNavigationBars = !isNight
+        }
+
+        // Responsive edge-to-edge + cutout + IME padding (BottomNavigationView handles its own bottom system inset)
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            flowAmbientBg.setPadding(0, bars.top, 0, 0)
-            mainContentColumn.setPadding(bars.left, bars.top, bars.right, 0)
-            bottomNav.setPadding(0, 0, 0, bars.bottom)
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeExtraBottom = (ime.bottom - bars.bottom).coerceAtLeast(0)
+            mainContentColumn.setPadding(bars.left, bars.top, bars.right, imeExtraBottom)
+            bottomNav.visibility = if (ime.bottom > bars.bottom) View.GONE else View.VISIBLE
             insets
         }
 
@@ -230,16 +256,13 @@ class MainActivity : AppCompatActivity() {
         headerTitle = findViewById(R.id.headerTitle)
         selectAllButton = findViewById(R.id.selectAllButton)
         clearAllButton = findViewById(R.id.clearAllButton)
+        downloadEmptyContainer = findViewById(R.id.downloadEmptyContainer)
         recyclerView = findViewById(R.id.videoRecyclerView)
         qualityRow = findViewById(R.id.qualityRow)
-        qualitySpinner = findViewById(R.id.qualitySpinner)
+        qualityBtn = findViewById(R.id.qualityBtn)
         downloadButton = findViewById(R.id.downloadButton)
-
-        qualitySpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            PlaylistParser.QUALITY_OPTIONS
-        )
+        qualityBtn.text = getString(R.string.quality_btn_format, selectedQuality)
+        qualityBtn.setOnClickListener { showQualityDialog() }
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
@@ -248,29 +271,20 @@ class MainActivity : AppCompatActivity() {
         libHeaderTitle = findViewById(R.id.libHeaderTitle)
         libRefreshButton = findViewById(R.id.libRefreshButton)
         libSearchInput = findViewById(R.id.libSearchInput)
-        libFilterSpinner = findViewById(R.id.libFilterSpinner)
-        libSortSpinner = findViewById(R.id.libSortSpinner)
+        libFilterAllBtn = findViewById(R.id.libFilterAllBtn)
+        libFilterVideosBtn = findViewById(R.id.libFilterVideosBtn)
+        libFilterFoldersBtn = findViewById(R.id.libFilterFoldersBtn)
+        libSortBtn = findViewById(R.id.libSortBtn)
+        libEmptyContainer = findViewById(R.id.libEmptyContainer)
         libEmptyText = findViewById(R.id.libEmptyText)
         libraryRecyclerView = findViewById(R.id.libraryRecyclerView)
 
-        libFilterSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf("All items", "Videos only", "Folders only")
-        )
-        libSortSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf("Newest", "Oldest", "Name", "Size")
-        )
-        val filterListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                applyLibraryFilterAndSort()
-            }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-        }
-        libFilterSpinner.onItemSelectedListener = filterListener
-        libSortSpinner.onItemSelectedListener = filterListener
+        libFilterAllBtn.setOnClickListener { setLibraryFilter(0) }
+        libFilterVideosBtn.setOnClickListener { setLibraryFilter(1) }
+        libFilterFoldersBtn.setOnClickListener { setLibraryFilter(2) }
+        libSortBtn.setOnClickListener { showLibrarySortDialog() }
+        refreshLibraryFilterUi()
+
         libSearchInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -285,6 +299,9 @@ class MainActivity : AppCompatActivity() {
         themeDarkBtn = findViewById(R.id.themeDarkBtn)
         langEnBtn = findViewById(R.id.langEnBtn)
         langKmBtn = findViewById(R.id.langKmBtn)
+        wifiOnlyRow = findViewById(R.id.wifiOnlyRow)
+        pipRow = findViewById(R.id.pipRow)
+        batterySaverRow = findViewById(R.id.batterySaverRow)
         wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch)
         pipSwitch = findViewById(R.id.pipSwitch)
         batterySaverSwitch = findViewById(R.id.batterySaverSwitch)
@@ -296,14 +313,15 @@ class MainActivity : AppCompatActivity() {
             onSelectionChanged = { selectedCount ->
                 downloadButton.isEnabled = selectedCount > 0
                 downloadButton.text = if (selectedCount > 0) {
-                    "Download $selectedCount Video(s)"
+                    getString(R.string.download_count_videos, selectedCount)
                 } else {
-                    "Select at least 1 video"
+                    getString(R.string.download_select_prompt)
                 }
             },
             onRetry = { item -> retryItem(item) }
         )
         recyclerView.layoutManager = LinearLayoutManager(this)
+        (recyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         recyclerView.adapter = adapter
 
         libraryAdapter = LibraryAdapter(
@@ -344,6 +362,7 @@ class MainActivity : AppCompatActivity() {
             onDismiss = { index -> sendQueueItemAction(DownloadService.ACTION_DISMISS_ITEM, index) }
         )
         queueRecyclerView.layoutManager = LinearLayoutManager(this)
+        (queueRecyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         queueRecyclerView.adapter = queueAdapter
 
         queuePauseButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_PAUSE) }
@@ -409,13 +428,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleSegmentButton(button: Button, selected: Boolean) {
+        button.isSelected = selected
         if (selected) {
-            button.setBackgroundResource(R.drawable.bg_btn_cranberry)
+            button.setBackgroundResource(R.drawable.bg_pill_selected)
             button.setTextColor(android.graphics.Color.WHITE)
         } else {
             button.setBackgroundResource(R.drawable.bg_frosted_pill)
             button.setTextColor(getColor(R.color.flow_text_primary))
         }
+    }
+
+    private fun showQualityDialog() {
+        val options = PlaylistParser.QUALITY_OPTIONS
+        val currentIdx = options.indexOf(selectedQuality).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.quality_select_title)
+            .setSingleChoiceItems(options, currentIdx) { dialog, which ->
+                selectedQuality = options[which]
+                qualityBtn.text = getString(R.string.quality_btn_format, selectedQuality)
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.queue_action_cancel, null)
+            .show()
     }
 
     private fun refreshSegmentHighlights() {
@@ -470,18 +504,24 @@ class MainActivity : AppCompatActivity() {
         wifiOnlySwitch.setOnCheckedChangeListener { _, checked ->
             AppSettings.setWifiOnly(this, checked)
         }
+        wifiOnlyRow.setOnClickListener { wifiOnlySwitch.toggle() }
 
         val pipSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         pipSwitch.isEnabled = pipSupported
+        pipRow.isEnabled = pipSupported
         pipSwitch.isChecked = pipSupported && AppSettings.pipEnabled(this)
         pipSwitch.setOnCheckedChangeListener { _, checked ->
             AppSettings.setPipEnabled(this, checked)
+        }
+        pipRow.setOnClickListener {
+            if (pipSupported) pipSwitch.toggle()
         }
 
         batterySaverSwitch.isChecked = AppSettings.batterySaver(this)
         batterySaverSwitch.setOnCheckedChangeListener { _, checked ->
             AppSettings.setBatterySaver(this, checked)
         }
+        batterySaverRow.setOnClickListener { batterySaverSwitch.toggle() }
 
         exportLogButton.setOnClickListener { exportDownloadLog() }
         viewLogButton.setOnClickListener { showDownloadLog() }
@@ -518,15 +558,24 @@ class MainActivity : AppCompatActivity() {
         val activeCount = downloadingCount + pausedCount + waitingCount
 
         queueAdapter.submitStates(states)
-        queueEmptyText.visibility = if (states.isEmpty()) View.VISIBLE else View.GONE
+        queueBulkStrip.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
+        queueEmptyContainer.visibility = if (states.isEmpty()) View.VISIBLE else View.GONE
         queueRecyclerView.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
         queueClearFinishedButton.visibility = if (finishedCount > 0) View.VISIBLE else View.GONE
 
-        val summaryText = QueueFormatters.buildQueueSummary(values)
-        queueSummary.text = if (summaryText.isEmpty()) {
+        val summaryParts = buildList {
+            if (downloadingCount > 0) add(getString(R.string.queue_count_downloading, downloadingCount))
+            if (pausedCount > 0) add(getString(R.string.queue_count_paused, pausedCount))
+            if (waitingCount > 0) add(getString(R.string.queue_count_waiting, waitingCount))
+            if (failedCount > 0) add(getString(R.string.queue_count_failed, failedCount))
+            if (finishedCount > 0 && activeCount == 0 && failedCount == 0) {
+                add(getString(R.string.queue_count_finished, finishedCount))
+            }
+        }
+        queueSummary.text = if (summaryParts.isEmpty()) {
             getString(R.string.queue_summary_empty)
         } else {
-            summaryText
+            summaryParts.joinToString(" · ")
         }
 
         queuePauseButton.isEnabled = (downloadingCount + waitingCount) > 0
@@ -618,13 +667,53 @@ class MainActivity : AppCompatActivity() {
         applyLibraryFilterAndSort()
     }
 
+    private fun setLibraryFilter(filter: Int) {
+        if (currentLibFilter == filter) return
+        currentLibFilter = filter
+        refreshLibraryFilterUi()
+        applyLibraryFilterAndSort()
+    }
+
+    private fun refreshLibraryFilterUi() {
+        styleSegmentButton(libFilterAllBtn, currentLibFilter == 0)
+        styleSegmentButton(libFilterVideosBtn, currentLibFilter == 1)
+        styleSegmentButton(libFilterFoldersBtn, currentLibFilter == 2)
+        val sortLabels = listOf(
+            getString(R.string.library_sort_newest),
+            getString(R.string.library_sort_oldest),
+            getString(R.string.library_sort_name),
+            getString(R.string.library_sort_size)
+        )
+        libSortBtn.text = getString(
+            R.string.library_sort_prefix,
+            sortLabels.getOrElse(currentLibSort) { sortLabels.first() }
+        )
+    }
+
+    private fun showLibrarySortDialog() {
+        val sortLabels = arrayOf(
+            getString(R.string.library_sort_newest),
+            getString(R.string.library_sort_oldest),
+            getString(R.string.library_sort_name),
+            getString(R.string.library_sort_size)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.library_sort_title)
+            .setSingleChoiceItems(sortLabels, currentLibSort) { dialog, which ->
+                currentLibSort = which
+                refreshLibraryFilterUi()
+                applyLibraryFilterAndSort()
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.queue_action_cancel, null)
+            .show()
+    }
+
     private fun applyLibraryFilterAndSort() {
         val query = libSearchInput.text?.toString()?.trim()?.lowercase().orEmpty()
-        val filterPos = libFilterSpinner.selectedItemPosition
-        val sortPos = libSortSpinner.selectedItemPosition
 
         var filtered = currentLibraryFiles.filter { file ->
-            val matchesFilter = when (filterPos) {
+            val matchesFilter = when (currentLibFilter) {
                 1 -> file.isFile
                 2 -> file.isDirectory
                 else -> true
@@ -633,7 +722,7 @@ class MainActivity : AppCompatActivity() {
             matchesFilter && matchesQuery
         }
 
-        filtered = when (sortPos) {
+        filtered = when (currentLibSort) {
             1 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.lastModified() })
             2 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
             3 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { it.length() })
@@ -646,7 +735,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.library_no_matches)
         }
-        libEmptyText.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        libEmptyContainer.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        libraryRecyclerView.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun showLibraryActions(anchor: View, file: File) {
@@ -657,15 +747,15 @@ class MainActivity : AppCompatActivity() {
         }
         val popup = android.widget.PopupMenu(this, anchor)
         if (file.isDirectory) {
-            popup.menu.add(0, 1, 0, "Open folder")
-            popup.menu.add(0, 3, 1, "Rename")
-            popup.menu.add(0, 5, 2, "Delete")
+            popup.menu.add(0, 1, 0, getString(R.string.action_open_folder))
+            popup.menu.add(0, 3, 1, getString(R.string.action_rename))
+            popup.menu.add(0, 5, 2, getString(R.string.action_delete))
         } else {
-            popup.menu.add(0, 1, 0, "Play")
-            popup.menu.add(0, 2, 1, "Share")
-            popup.menu.add(0, 3, 2, "Rename")
-            popup.menu.add(0, 4, 3, "Open folder")
-            popup.menu.add(0, 5, 4, "Delete")
+            popup.menu.add(0, 1, 0, getString(R.string.action_play))
+            popup.menu.add(0, 2, 1, getString(R.string.action_share))
+            popup.menu.add(0, 3, 2, getString(R.string.action_rename))
+            popup.menu.add(0, 4, 3, getString(R.string.action_open_folder))
+            popup.menu.add(0, 5, 4, getString(R.string.action_delete))
         }
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -838,6 +928,8 @@ class MainActivity : AppCompatActivity() {
             if (urls.size > 1) "Analyzing ${urls.size} links..." else "Analyzing link..."
         )
         playlistControls.visibility = View.GONE
+        recyclerView.visibility = View.GONE
+        downloadEmptyContainer.visibility = View.VISIBLE
         qualityRow.visibility = View.GONE
         downloadButton.visibility = View.GONE
 
@@ -865,7 +957,9 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             "$prefix${result.title}"
                         }
+                        downloadEmptyContainer.visibility = View.GONE
                         playlistControls.visibility = View.VISIBLE
+                        recyclerView.visibility = View.VISIBLE
                         qualityRow.visibility = View.VISIBLE
                         downloadButton.visibility = View.VISIBLE
                         previewArchivedItems(result)
@@ -920,7 +1014,9 @@ class MainActivity : AppCompatActivity() {
                     currentResult = batchResult
                     adapter.submitList(collected)
                     headerTitle.text = "Batch · ${collected.size} video(s) ready"
+                    downloadEmptyContainer.visibility = View.GONE
                     playlistControls.visibility = View.VISIBLE
+                    recyclerView.visibility = View.VISIBLE
                     qualityRow.visibility = View.VISIBLE
                     downloadButton.visibility = View.VISIBLE
                     previewArchivedItems(batchResult)
@@ -1026,7 +1122,6 @@ class MainActivity : AppCompatActivity() {
         if (selected.isEmpty()) return
 
         val targetDir = targetDirFor(result).apply { mkdirs() }
-        val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
         val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) })
         DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality)
         // Disable the button immediately so a fast double tap cannot start two download
@@ -1042,7 +1137,6 @@ class MainActivity : AppCompatActivity() {
         }
         val result = currentResult ?: return
         val targetDir = targetDirFor(result).apply { mkdirs() }
-        val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
         DownloadService.start(
             this,
             arrayListOf(DownloadTaskItem(item.index, item.title, item.url, item.thumbnailUrl)),

@@ -3,12 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="6dp"
+    android:layout_marginBottom="@dimen/space_xs"
     android:background="@drawable/bg_card_compact"
-    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingHorizontal="10dp"
-    android:paddingVertical="8dp">
+    android:paddingHorizontal="@dimen/list_card_padding_h"
+    android:paddingVertical="@dimen/list_card_padding_v">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -18,38 +17,36 @@
 
         <ImageView
             android:id="@+id/queueThumbnail"
-            android:layout_width="68dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/thumb_width"
+            android:layout_height="@dimen/thumb_height"
             android:background="@drawable/bg_thumb_placeholder"
             android:contentDescription="@null"
+            android:importantForAccessibility="no"
             android:scaleType="centerCrop" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="@dimen/space_sm"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/queueItemTitle"
+                style="@style/TextAppearance.FlowSave.CardTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/flow_text_primary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:maxLines="2" />
 
             <TextView
                 android:id="@+id/queueItemStatus"
+                style="@style/TextAppearance.FlowSave.Meta"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/flow_text_muted"
-                android:textSize="10sp" />
+                android:maxLines="2" />
         </LinearLayout>
     </LinearLayout>
 
@@ -57,8 +54,8 @@
         android:id="@+id/queueItemProgress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="5dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="@dimen/space_xs"
         android:max="100"
         android:progressDrawable="@drawable/progress_festive"
         android:visibility="gone" />
@@ -68,34 +65,34 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:gravity="end"
+        android:gravity="end|center_vertical"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/queueItemPrimaryBtn"
+            style="@style/Widget.FlowSave.Button.Pill"
             android:layout_width="wrap_content"
-            android:layout_height="30dp"
-            android:background="@drawable/bg_frosted_pill"
-            android:minWidth="62dp"
-            android:minHeight="0dp"
-            android:paddingHorizontal="10dp"
-            android:textAllCaps="false"
-            android:textColor="@color/flow_text_primary"
-            android:textSize="10sp"
+            android:layout_height="wrap_content"
+            android:minWidth="68dp"
+            android:minHeight="@dimen/btn_inline_min_height"
+            android:paddingHorizontal="@dimen/space_md"
+            android:paddingVertical="5dp"
+            android:textSize="@dimen/text_meta"
+            android:textStyle="bold"
             app:backgroundTint="@null" />
 
         <Button
             android:id="@+id/queueItemSecondaryBtn"
+            style="@style/Widget.FlowSave.Button.Pill"
             android:layout_width="wrap_content"
-            android:layout_height="30dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_frosted_pill"
-            android:minWidth="62dp"
-            android:minHeight="0dp"
-            android:paddingHorizontal="10dp"
-            android:textAllCaps="false"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_xs"
+            android:minWidth="68dp"
+            android:minHeight="@dimen/btn_inline_min_height"
+            android:paddingHorizontal="@dimen/space_md"
+            android:paddingVertical="5dp"
             android:textColor="@color/flow_text_muted"
-            android:textSize="10sp"
+            android:textSize="@dimen/text_meta"
             app:backgroundTint="@null" />
     </LinearLayout>
 

@@ -40,7 +40,7 @@ object ThumbnailLoader {
     private val failedUrls = Collections.synchronizedSet(HashSet<String>())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun applyRoundedCorners(imageView: ImageView, radiusDp: Float = 10f) {
+    fun applyRoundedCorners(imageView: ImageView, radiusDp: Float = 8f) {
         val radiusPx = radiusDp * imageView.resources.displayMetrics.density
         imageView.clipToOutline = true
         imageView.outlineProvider = object : ViewOutlineProvider() {

@@ -47,6 +47,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var playerTopBar: LinearLayout
+    private lateinit var playerPlaylistRow: LinearLayout
     private lateinit var playerTitle: TextView
     private lateinit var btnPrevVideo: Button
     private lateinit var btnNextVideo: Button
@@ -91,6 +92,7 @@ class PlayerActivity : AppCompatActivity() {
 
         playerView = findViewById(R.id.playerView)
         playerTopBar = findViewById(R.id.playerTopBar)
+        playerPlaylistRow = findViewById(R.id.playerPlaylistRow)
         playerTitle = findViewById(R.id.playerTitle)
         btnPrevVideo = findViewById(R.id.btnPrevVideo)
         btnNextVideo = findViewById(R.id.btnNextVideo)
@@ -118,8 +120,13 @@ class PlayerActivity : AppCompatActivity() {
         btnPip.setOnClickListener { enterPipMode() }
 
         ViewCompat.setOnApplyWindowInsetsListener(playerTopBar) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left + 12, bars.top + 10, bars.right + 12, 10)
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val density = resources.displayMetrics.density
+            val padH = (8 * density).toInt()
+            val padV = (6 * density).toInt()
+            view.setPadding(bars.left + padH, bars.top + padV, bars.right + padH, padV)
             insets
         }
 
@@ -269,6 +276,8 @@ class PlayerActivity : AppCompatActivity() {
         nextVideoFile = if (nextName != null && parent != null) File(parent, nextName) else null
         btnPrevVideo.visibility = if (prevVideoFile != null) View.VISIBLE else View.GONE
         btnNextVideo.visibility = if (nextVideoFile != null) View.VISIBLE else View.GONE
+        playerPlaylistRow.visibility =
+            if (prevVideoFile != null || nextVideoFile != null) View.VISIBLE else View.GONE
 
         val exo = player ?: return
         exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
@@ -301,15 +310,15 @@ class PlayerActivity : AppCompatActivity() {
         val idx = speeds.indexOfFirst { abs(it - normalSpeed) < 0.01f }
         val checked = if (idx >= 0) idx else 1
         AlertDialog.Builder(this)
-            .setTitle("Playback speed")
+            .setTitle(R.string.player_speed_title)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 normalSpeed = speeds[which]
                 player?.setPlaybackSpeed(normalSpeed)
                 btnSpeed.text = labels[which]
-                showOverlayBadge("Speed ${labels[which]}")
+                showOverlayBadge(labels[which])
                 dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.queue_action_cancel, null)
             .show()
     }
 

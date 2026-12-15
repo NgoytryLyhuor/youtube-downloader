@@ -89,7 +89,7 @@ class PlaylistAdapter(
 
         when (state?.status) {
             ItemStatus.QUEUED -> {
-                showStatus(holder, "Queued", context.getColor(R.color.flow_text_muted))
+                showStatus(holder, context.getString(R.string.queue_status_queued), context.getColor(R.color.flow_text_muted))
             }
             ItemStatus.DOWNLOADING -> {
                 showStatus(holder, "${state.percent}%", context.getColor(R.color.flow_accent_warm))
@@ -97,26 +97,26 @@ class PlaylistAdapter(
                 holder.progress.progress = state.percent
             }
             ItemStatus.PAUSED -> {
-                showStatus(holder, "Paused · ${state.percent}%", context.getColor(R.color.flow_text_muted))
+                showStatus(holder, "${context.getString(R.string.queue_status_paused)} · ${state.percent}%", context.getColor(R.color.flow_text_muted))
                 holder.progress.visibility = View.VISIBLE
                 holder.progress.progress = state.percent
             }
             ItemStatus.RETRYING -> {
-                val msg = state.message.ifBlank { "Retrying…" }
+                val msg = state.message.ifBlank { context.getString(R.string.queue_status_retrying) }
                 showStatus(holder, msg, context.getColor(R.color.flow_accent_warm))
             }
             ItemStatus.DONE -> {
-                showStatus(holder, "✓ Done", context.getColor(R.color.flow_secondary))
+                showStatus(holder, "✓ ${context.getString(R.string.queue_status_done)}", context.getColor(R.color.flow_secondary))
             }
             ItemStatus.FAILED -> {
-                val short = state.message.ifBlank { "Download failed" }
+                val short = state.message.ifBlank { context.getString(R.string.queue_status_failed) }
                 val label = if (short.length > 70) short.take(67) + "..." else short
-                showStatus(holder, "Failed: $label", context.getColor(R.color.flow_primary))
+                showStatus(holder, "${context.getString(R.string.queue_status_failed)}: $label", context.getColor(R.color.flow_danger))
                 holder.retryButton.visibility = View.VISIBLE
                 holder.retryButton.setOnClickListener { onRetry(item) }
             }
             ItemStatus.SKIPPED -> {
-                showStatus(holder, "Already downloaded", context.getColor(R.color.flow_text_secondary))
+                showStatus(holder, context.getString(R.string.playlist_status_already_saved), context.getColor(R.color.flow_text_secondary))
             }
             null -> Unit
         }

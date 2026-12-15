@@ -8,6 +8,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 
 class QueueAdapter(
@@ -21,7 +22,6 @@ class QueueAdapter(
     private var entries: List<Pair<Int, ItemState>> = emptyList()
 
     fun submitStates(states: Map<Int, ItemState>) {
-        // Active and failed items stay at the top; finished items follow in order.
         val sorted = states.entries
             .sortedWith(
                 compareBy<Map.Entry<Int, ItemState>> { statusRank(it.value.status) }
@@ -29,8 +29,18 @@ class QueueAdapter(
             )
             .map { it.key to it.value }
         if (sorted == entries) return
+
+        val oldList = entries
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldList.size
+            override fun getNewListSize(): Int = sorted.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                oldList[oldPos].first == sorted[newPos].first
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                oldList[oldPos].second == sorted[newPos].second
+        })
         entries = sorted
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -48,6 +58,7 @@ class QueueAdapter(
         holder.title.text = state.title.ifBlank { context.getString(R.string.queue_video_fallback, index) }
         ThumbnailLoader.loadRemote(holder.thumbnail, state.thumbnailUrl)
 
+        val redundantEnglishStates = setOf("paused", "cancelled", "saved", "already downloaded", "done")
         val statusLabel = statusText(context, state.status)
         val details = buildList {
             add(statusLabel)
@@ -63,8 +74,12 @@ class QueueAdapter(
                     add(context.getString(R.string.queue_eta_formatted, eta))
                 }
             }
-            if (state.message.isNotBlank() && !state.message.equals(statusLabel, ignoreCase = true)) {
-                add(state.message)
+            val msgTrim = state.message.trim()
+            if (msgTrim.isNotEmpty() &&
+                !msgTrim.equals(statusLabel, ignoreCase = true) &&
+                msgTrim.lowercase() !in redundantEnglishStates
+            ) {
+                add(msgTrim)
             }
         }
         holder.status.text = details.joinToString(" · ")

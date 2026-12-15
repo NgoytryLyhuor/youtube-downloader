@@ -547,7 +547,12 @@ class DownloadService : Service() {
             return
         }
 
-        val workerCount = if (isPlaylist && pending.size > 1 && !isLowRamDevice()) {
+        val workerCount = if (
+            isPlaylist &&
+            pending.size > 1 &&
+            !isLowRamDevice() &&
+            !AppSettings.batterySaver(this@DownloadService)
+        ) {
             minOf(MAX_PARALLEL_PLAYLIST_DOWNLOADS, pending.size)
         } else {
             1

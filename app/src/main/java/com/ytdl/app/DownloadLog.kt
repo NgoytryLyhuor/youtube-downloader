@@ -96,7 +96,7 @@ object DownloadLog {
      */
     fun export(context: Context): File? {
         val text = buildString {
-            appendLine("YouTube 1080p Downloader - download log")
+            appendLine("FlowSave - download log")
             appendLine("Exported: ${timeFormat.get().format(Date())}")
             appendLine()
             appendLine(snapshot())
