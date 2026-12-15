@@ -53,13 +53,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryTab: LinearLayout
     private lateinit var settingsTab: ScrollView
     private lateinit var queueTab: LinearLayout
-    private lateinit var queueItems: LinearLayout
+    private lateinit var queueRecyclerView: RecyclerView
     private lateinit var queueEmptyText: TextView
     private lateinit var queueSummary: TextView
     private lateinit var queuePauseButton: Button
     private lateinit var queueResumeButton: Button
     private lateinit var queueCancelButton: Button
     private lateinit var queueRetryButton: Button
+    private lateinit var queueClearFinishedButton: Button
+    private lateinit var queueAdapter: QueueAdapter
     private lateinit var bottomNav: BottomNavigationView
 
     // Download tab views
@@ -181,13 +183,14 @@ class MainActivity : AppCompatActivity() {
         libraryTab = findViewById(R.id.libraryTab)
         settingsTab = findViewById(R.id.settingsTab)
         queueTab = findViewById(R.id.queueTab)
-        queueItems = findViewById(R.id.queueItems)
+        queueRecyclerView = findViewById(R.id.queueRecyclerView)
         queueEmptyText = findViewById(R.id.queueEmptyText)
         queueSummary = findViewById(R.id.queueSummary)
         queuePauseButton = findViewById(R.id.queuePauseButton)
         queueResumeButton = findViewById(R.id.queueResumeButton)
         queueCancelButton = findViewById(R.id.queueCancelButton)
         queueRetryButton = findViewById(R.id.queueRetryButton)
+        queueClearFinishedButton = findViewById(R.id.queueClearFinishedButton)
         bottomNav = findViewById(R.id.bottomNav)
 
         // Responsive edge-to-edge padding while keeping snow/lights full-bleed
@@ -269,10 +272,21 @@ class MainActivity : AppCompatActivity() {
         selectAllButton.setOnClickListener { adapter.selectAll(true) }
         clearAllButton.setOnClickListener { adapter.selectAll(false) }
         downloadButton.setOnClickListener { checkPermissionAndDownload() }
+        queueAdapter = QueueAdapter(
+            onPause = { index -> sendQueueItemAction(DownloadService.ACTION_PAUSE_ITEM, index) },
+            onResume = { index -> sendQueueItemAction(DownloadService.ACTION_RESUME_ITEM, index) },
+            onCancel = { index, state -> confirmCancelItem(index, state) },
+            onRetry = { index -> sendQueueItemAction(DownloadService.ACTION_RETRY_ITEM, index) },
+            onDismiss = { index -> sendQueueItemAction(DownloadService.ACTION_DISMISS_ITEM, index) }
+        )
+        queueRecyclerView.layoutManager = LinearLayoutManager(this)
+        queueRecyclerView.adapter = queueAdapter
+
         queuePauseButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_PAUSE) }
         queueResumeButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_RESUME) }
-        queueCancelButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_CANCEL) }
+        queueCancelButton.setOnClickListener { confirmCancelAll() }
         queueRetryButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_RETRY_ALL) }
+        queueClearFinishedButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_CLEAR_FINISHED) }
 
         libBackButton.setOnClickListener { loadLibraryDir(getBaseDownloadDir()) }
         libRefreshButton.setOnClickListener { loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir()) }

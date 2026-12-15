@@ -96,6 +96,11 @@ class PlaylistAdapter(
                 holder.progress.visibility = View.VISIBLE
                 holder.progress.progress = state.percent
             }
+            ItemStatus.PAUSED -> {
+                showStatus(holder, "Paused · ${state.percent}%", context.getColor(R.color.xmas_text_muted))
+                holder.progress.visibility = View.VISIBLE
+                holder.progress.progress = state.percent
+            }
             ItemStatus.RETRYING -> {
                 val msg = state.message.ifBlank { "Retrying…" }
                 showStatus(holder, msg, context.getColor(R.color.xmas_gold))

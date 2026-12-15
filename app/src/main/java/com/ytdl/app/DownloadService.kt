@@ -178,7 +178,7 @@ class DownloadService : Service() {
             }
             return START_STICKY
         }
-        when (intent?.action) {
+        when (intent.action) {
             ACTION_PAUSE -> {
                 paused = true
                 publishPaused()
