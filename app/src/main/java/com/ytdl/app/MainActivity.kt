@@ -20,6 +20,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -371,12 +372,23 @@ class MainActivity : AppCompatActivity() {
         queueSummary.text = if (active.isEmpty()) "Nothing is waiting right now" else "${active.size} item(s) in your queue"
         active.toSortedMap().forEach { (index, state) ->
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 setPadding(16, 14, 16, 14)
                 setBackgroundResource(R.drawable.bg_frosted_card)
                 val params = LinearLayout.LayoutParams(-1, -2)
                 params.setMargins(0, 0, 0, 10)
                 layoutParams = params
+            }
+            val thumbnail = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(84, 52)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.bg_thumb_placeholder)
+                ThumbnailLoader.loadRemote(this, state.thumbnailUrl)
+            }
+            card.addView(thumbnail)
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = 12 }
             }
             val title = TextView(this).apply {
                 text = state.title.ifBlank { "Video $index" }
@@ -384,19 +396,21 @@ class MainActivity : AppCompatActivity() {
                 textSize = 15f
             }
             val status = TextView(this).apply {
-                text = "${state.status.name.lowercase().replace('_', ' ')} · ${state.percent}%${state.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
+                val eta = state.etaSeconds.takeIf { it > 0 }?.let { " · ETA ${it}s" } ?: ""
+                text = "${state.status.name.lowercase().replace('_', ' ')} · ${state.percent}%$eta${state.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
                 setTextColor(getColor(R.color.xmas_text_muted))
                 textSize = 12f
             }
-            card.addView(title)
-            card.addView(status)
+            details.addView(title)
+            details.addView(status)
             if (state.status == ItemStatus.DOWNLOADING || state.status == ItemStatus.QUEUED) {
                 val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 100
                     progress = state.percent
                 }
-                card.addView(progress)
+                details.addView(progress)
             }
+            card.addView(details)
             queueItems.addView(card)
         }
     }
@@ -589,7 +603,7 @@ class MainActivity : AppCompatActivity() {
 
         val targetDir = targetDirFor(result).apply { mkdirs() }
         val selectedQuality = qualitySpinner.selectedItem?.toString() ?: "1080p"
-        val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url) })
+        val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) })
         DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality)
         // Disable the button immediately so a fast double tap cannot start two download
         // services that would race and write the same files.

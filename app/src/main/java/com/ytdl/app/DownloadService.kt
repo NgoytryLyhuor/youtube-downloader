@@ -37,7 +37,8 @@ import org.json.JSONObject
 data class DownloadTaskItem(
     val index: Int,
     val title: String,
-    val url: String
+    val url: String,
+    val thumbnailUrl: String? = null
 ) : Serializable
 
 enum class ItemStatus { QUEUED, DOWNLOADING, RETRYING, DONE, FAILED, SKIPPED }
@@ -46,7 +47,10 @@ data class ItemState(
     val status: ItemStatus = ItemStatus.QUEUED,
     val percent: Int = 0,
     val message: String = "",
-    val title: String = ""
+    val title: String = "",
+    val speed: String = "",
+    val etaSeconds: Long = 0L,
+    val thumbnailUrl: String? = null
 )
 
 data class DownloadProgressState(
@@ -241,10 +245,10 @@ class DownloadService : Service() {
         val itemStates = ConcurrentHashMap<Int, ItemState>()
         itemStates.putAll(DownloadStateHolder.itemStates.value)
 
-        fun setItemState(index: Int, status: ItemStatus, percent: Int = 0, message: String = "") {
+        fun setItemState(index: Int, status: ItemStatus, percent: Int = 0, message: String = "", speed: String = "", etaSeconds: Long = 0L, thumbnailUrl: String? = null) {
             val previous = itemStates[index]
-            if (previous?.status == status && previous.percent == percent && previous.message == message) return
-            itemStates[index] = ItemState(status, percent, message, previous?.title.orEmpty())
+            if (previous?.status == status && previous.percent == percent && previous.message == message && previous.speed == speed && previous.etaSeconds == etaSeconds) return
+            itemStates[index] = ItemState(status, percent, message, previous?.title.orEmpty(), speed, etaSeconds, thumbnailUrl ?: previous?.thumbnailUrl)
             DownloadStateHolder.updateItems(itemStates.toMap())
             persistStates(itemStates)
         }
@@ -321,12 +325,13 @@ class DownloadService : Service() {
 
                         val item = pending[position]
                         activeProgress[item.index] = 0
-                        setItemState(item.index, ItemStatus.DOWNLOADING, 0)
+                        setItemState(item.index, ItemStatus.DOWNLOADING, 0, thumbnailUrl = item.thumbnailUrl)
 
                         val onProgress: (Int, Long) -> Unit = { pct, eta ->
                             val percent = pct.coerceIn(0, 100)
                             activeProgress[item.index] = percent
-                            setItemState(item.index, ItemStatus.DOWNLOADING, percent)
+                            val speedText = if (eta > 0) "" else ""
+                            setItemState(item.index, ItemStatus.DOWNLOADING, percent, speed = speedText, etaSeconds = eta)
                             val overall = overallProgress()
                             val etaText = if (eta > 0) " - ETA ${eta}s" else ""
                             publish(
@@ -459,6 +464,7 @@ class DownloadService : Service() {
                 put(JSONObject().apply {
                     put("index", index); put("status", state.status.name)
                     put("percent", state.percent); put("message", state.message); put("title", state.title)
+                    put("speed", state.speed); put("etaSeconds", state.etaSeconds); put("thumbnailUrl", state.thumbnailUrl ?: "")
                 })
             }
         })
@@ -487,7 +493,7 @@ class DownloadService : Service() {
             for (i in 0 until array.length()) {
                 val state = array.optJSONObject(i) ?: continue
                 val status = runCatching { ItemStatus.valueOf(state.optString("status")) }.getOrNull() ?: continue
-                states[state.optInt("index")] = ItemState(status, state.optInt("percent"), state.optString("message"), state.optString("title"))
+                states[state.optInt("index")] = ItemState(status, state.optInt("percent"), state.optString("message"), state.optString("title"), state.optString("speed"), state.optLong("etaSeconds", 0L), state.optString("thumbnailUrl").ifBlank { null })
             }
         }
         DownloadStateHolder.updateItems(states)
