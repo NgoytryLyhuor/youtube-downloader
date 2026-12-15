@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
@@ -56,21 +57,25 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:textColor="@color/xmas_ice_blue"
             android:textSize="11sp" />
     </LinearLayout>
 
     <Button
-        android:id="@+id/libDeleteBtn"
-        android:layout_width="wrap_content"
-        android:layout_height="36dp"
+        android:id="@+id/libMoreBtn"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:layout_marginStart="8dp"
         android:background="@drawable/bg_frosted_pill"
-        android:backgroundTint="#33E63946"
+        android:contentDescription="@string/library_more_actions"
         android:minWidth="0dp"
-        android:paddingHorizontal="12dp"
-        android:text="🗑"
-        android:textColor="#FF8A93"
-        android:textSize="13sp" />
+        android:minHeight="0dp"
+        android:padding="0dp"
+        android:text="⋮"
+        android:textColor="@color/xmas_snow_white"
+        android:textSize="18sp"
+        app:backgroundTint="@null" />
 
 </LinearLayout>

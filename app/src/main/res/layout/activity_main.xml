@@ -348,6 +348,45 @@
                         app:backgroundTint="@null" />
                 </LinearLayout>
 
+                <EditText
+                    android:id="@+id/libSearchInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_frosted_input"
+                    android:hint="@string/library_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingHorizontal="12dp"
+                    android:textColor="@color/xmas_snow_white"
+                    android:textColorHint="@color/xmas_text_muted"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Spinner
+                        android:id="@+id/libFilterSpinner"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_frosted_input"
+                        android:paddingHorizontal="8dp" />
+
+                    <Spinner
+                        android:id="@+id/libSortSpinner"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_frosted_input"
+                        android:paddingHorizontal="8dp" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/libEmptyText"
                     android:layout_width="match_parent"

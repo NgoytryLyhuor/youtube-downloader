@@ -85,6 +85,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libBackButton: Button
     private lateinit var libHeaderTitle: TextView
     private lateinit var libRefreshButton: Button
+    private lateinit var libSearchInput: EditText
+    private lateinit var libFilterSpinner: Spinner
+    private lateinit var libSortSpinner: Spinner
     private lateinit var libEmptyText: TextView
     private lateinit var libraryRecyclerView: RecyclerView
 
@@ -101,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private var currentResult: InspectResult? = null
     private var activeJob: Job? = null
     private var currentLibraryDir: File? = null
+    private var currentLibraryFiles: List<File> = emptyList()
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -230,8 +234,37 @@ class MainActivity : AppCompatActivity() {
         libBackButton = findViewById(R.id.libBackButton)
         libHeaderTitle = findViewById(R.id.libHeaderTitle)
         libRefreshButton = findViewById(R.id.libRefreshButton)
+        libSearchInput = findViewById(R.id.libSearchInput)
+        libFilterSpinner = findViewById(R.id.libFilterSpinner)
+        libSortSpinner = findViewById(R.id.libSortSpinner)
         libEmptyText = findViewById(R.id.libEmptyText)
         libraryRecyclerView = findViewById(R.id.libraryRecyclerView)
+
+        libFilterSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("All items", "Videos only", "Folders only")
+        )
+        libSortSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("Newest", "Oldest", "Name", "Size")
+        )
+        val filterListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                applyLibraryFilterAndSort()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        libFilterSpinner.onItemSelectedListener = filterListener
+        libSortSpinner.onItemSelectedListener = filterListener
+        libSearchInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                applyLibraryFilterAndSort()
+            }
+        })
 
         // Settings tab bindings
         wifiOnlySwitch = findViewById(R.id.wifiOnlySwitch)
@@ -257,13 +290,16 @@ class MainActivity : AppCompatActivity() {
 
         libraryAdapter = LibraryAdapter(
             onItemClick = { file ->
-                if (file.isDirectory) {
+                if (!file.exists()) {
+                    Toast.makeText(this, "This file is no longer available.", Toast.LENGTH_SHORT).show()
+                    loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+                } else if (file.isDirectory) {
                     loadLibraryDir(file)
                 } else {
                     playVideo(file)
                 }
             },
-            onDeleteClick = { file -> confirmDelete(file) }
+            onMoreClick = { anchor, file -> showLibraryActions(anchor, file) }
         )
         libraryRecyclerView.layoutManager = LinearLayoutManager(this)
         libraryRecyclerView.adapter = libraryAdapter
@@ -492,13 +528,146 @@ class MainActivity : AppCompatActivity() {
         libBackButton.visibility = if (isRoot) View.GONE else View.VISIBLE
         libHeaderTitle.text = if (isRoot) getString(R.string.library_title) else dir.name
 
-        val children = dir.listFiles()
+        currentLibraryFiles = dir.listFiles()
             ?.filter { it.isDirectory || it.extension.equals("mp4", true) }
-            ?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
             ?: emptyList()
 
-        libraryAdapter.submitFiles(children)
-        libEmptyText.visibility = if (children.isEmpty()) View.VISIBLE else View.GONE
+        applyLibraryFilterAndSort()
+    }
+
+    private fun applyLibraryFilterAndSort() {
+        val query = libSearchInput.text?.toString()?.trim()?.lowercase().orEmpty()
+        val filterPos = libFilterSpinner.selectedItemPosition
+        val sortPos = libSortSpinner.selectedItemPosition
+
+        var filtered = currentLibraryFiles.filter { file ->
+            val matchesFilter = when (filterPos) {
+                1 -> file.isFile
+                2 -> file.isDirectory
+                else -> true
+            }
+            val matchesQuery = query.isEmpty() || file.name.lowercase().contains(query)
+            matchesFilter && matchesQuery
+        }
+
+        filtered = when (sortPos) {
+            1 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.lastModified() })
+            2 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            3 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { it.length() })
+            else -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { it.lastModified() })
+        }
+
+        libraryAdapter.submitFiles(filtered)
+        libEmptyText.text = if (currentLibraryFiles.isEmpty()) {
+            getString(R.string.library_empty)
+        } else {
+            getString(R.string.library_no_matches)
+        }
+        libEmptyText.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun showLibraryActions(anchor: View, file: File) {
+        if (!file.exists()) {
+            Toast.makeText(this, "This file is no longer available.", Toast.LENGTH_SHORT).show()
+            loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+            return
+        }
+        val popup = android.widget.PopupMenu(this, anchor)
+        if (file.isDirectory) {
+            popup.menu.add(0, 1, 0, "Open folder")
+            popup.menu.add(0, 3, 1, "Rename")
+            popup.menu.add(0, 5, 2, "Delete")
+        } else {
+            popup.menu.add(0, 1, 0, "Play")
+            popup.menu.add(0, 2, 1, "Share")
+            popup.menu.add(0, 3, 2, "Rename")
+            popup.menu.add(0, 4, 3, "Open folder")
+            popup.menu.add(0, 5, 4, "Delete")
+        }
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> if (file.isDirectory) loadLibraryDir(file) else playVideo(file)
+                2 -> shareVideo(file)
+                3 -> showRenameDialog(file)
+                4 -> openContainingFolder(file)
+                5 -> confirmDelete(file)
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun shareVideo(file: File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "Share video"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not share video: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showRenameDialog(file: File) {
+        val currentName = if (file.isDirectory) file.name else file.nameWithoutExtension
+        val input = EditText(this).apply {
+            setText(currentName)
+            setSelection(currentName.length)
+            hint = "New name"
+        }
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val container = FrameLayout(this).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rename ${if (file.isDirectory) "folder" else "video"}")
+            .setView(container)
+            .setPositiveButton("Rename") { _, _ ->
+                val sanitized = PlaylistParser.sanitizeFilename(input.text?.toString().orEmpty()).trim()
+                if (sanitized.isEmpty()) {
+                    Toast.makeText(this, "Name cannot be empty.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val newName = if (file.isDirectory) sanitized else "$sanitized.${file.extension.ifEmpty { "mp4" }}"
+                val target = File(file.parentFile, newName)
+                if (target.exists() && target.absolutePath != file.absolutePath) {
+                    Toast.makeText(this, "A file with that name already exists.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (file.renameTo(target)) {
+                    loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+                } else {
+                    Toast.makeText(this, "Could not rename item.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openContainingFolder(file: File) {
+        val folder = if (file.isDirectory) file else file.parentFile ?: getBaseDownloadDir()
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                folder
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "resource/folder")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Saved in: ${folder.absolutePath}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun playVideo(file: File) {
