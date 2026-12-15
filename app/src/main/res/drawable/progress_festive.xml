@@ -2,7 +2,7 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <solid android:color="#FF0B1828" />
+            <solid android:color="@color/flow_bg_light" />
             <corners android:radius="6dp" />
         </shape>
     </item>
@@ -11,9 +11,9 @@
             <shape android:shape="rectangle">
                 <gradient
                     android:angle="0"
-                    android:startColor="@color/xmas_cranberry"
-                    android:centerColor="@color/xmas_gold"
-                    android:endColor="@color/xmas_pine" />
+                    android:startColor="@color/flow_primary"
+                    android:centerColor="@color/flow_accent_warm"
+                    android:endColor="@color/flow_secondary" />
                 <corners android:radius="6dp" />
             </shape>
         </clip>

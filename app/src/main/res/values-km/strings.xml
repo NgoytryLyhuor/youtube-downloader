@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">FlowSave</string>
     <string name="home_title">រក្សាទុកវីដេអូយ៉ាងងាយស្រួល</string>
-    <string name="xmas_edition_subtitle">ទាញយកវីដេអូ MP4 លឿនពី YouTube និង Facebook</string>
+    <string name="flow_subtitle">ទាញយកវីដេអូ MP4 លឿនពី YouTube និង Facebook</string>
     <string name="update_engine">ធ្វើបច្ចុប្បន្នភាព</string>
     <string name="url_hint">បិទភ្ជាប់តំណ YouTube ឬ Facebook មួយ ឬច្រើន (មួយបន្ទាត់មួយតំណ)</string>
     <string name="paste">បិទភ្ជាប់</string>

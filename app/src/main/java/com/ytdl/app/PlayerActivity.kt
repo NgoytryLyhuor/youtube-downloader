@@ -20,6 +20,9 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GestureDetectorCompat
 import androidx.core.view.ViewCompat
@@ -45,7 +48,9 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var playerTopBar: LinearLayout
     private lateinit var playerTitle: TextView
+    private lateinit var btnPrevVideo: Button
     private lateinit var btnNextVideo: Button
+    private lateinit var btnSpeed: Button
     private lateinit var btnPip: ImageButton
     private lateinit var speed2xBadge: TextView
     private lateinit var seekBadge: TextView
@@ -53,7 +58,9 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var audioManager: AudioManager
     private var maxVolume = 15
     private var currentFilePath: String = ""
+    private var prevVideoFile: File? = null
     private var nextVideoFile: File? = null
+    private var isFullscreen = false
 
     private var player: ExoPlayer? = null
     private var isHolding2x = false
@@ -85,14 +92,24 @@ class PlayerActivity : AppCompatActivity() {
         playerView = findViewById(R.id.playerView)
         playerTopBar = findViewById(R.id.playerTopBar)
         playerTitle = findViewById(R.id.playerTitle)
+        btnPrevVideo = findViewById(R.id.btnPrevVideo)
         btnNextVideo = findViewById(R.id.btnNextVideo)
+        btnSpeed = findViewById(R.id.btnSpeed)
         btnPip = findViewById(R.id.btnPip)
         speed2xBadge = findViewById(R.id.speed2xBadge)
         seekBadge = findViewById(R.id.seekBadge)
 
         playerTitle.text = title
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { handleBackAction() }
+        btnPrevVideo.setOnClickListener { playPreviousVideoIfAvailable() }
         btnNextVideo.setOnClickListener { playNextVideoIfAvailable() }
+        btnSpeed.setOnClickListener { showSpeedMenu() }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                handleBackAction()
+            }
+        })
 
         val pipAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -113,6 +130,7 @@ class PlayerActivity : AppCompatActivity() {
         )
 
         playerView.setFullscreenButtonClickListener { enterFullscreen ->
+            isFullscreen = enterFullscreen
             if (enterFullscreen) {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 hideSystemBars()
@@ -231,14 +249,25 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun loadMedia(file: File) {
+        if (!file.exists() || !file.isFile) {
+            Toast.makeText(this, "This video file is missing or was moved.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         savePosition()
         currentFilePath = file.absolutePath
         playerTitle.text = file.nameWithoutExtension
 
         val parent = file.parentFile
-        val siblings = parent?.listFiles()?.map { it.name } ?: emptyList()
+        val sortedMp4s = parent?.listFiles { f -> f.isFile && f.extension.equals("mp4", true) }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+        val currentIdx = sortedMp4s.indexOfFirst { it.absolutePath == file.absolutePath }
+        prevVideoFile = if (currentIdx > 0) sortedMp4s[currentIdx - 1] else null
+        val siblings = sortedMp4s.map { it.name }
         val nextName = PlaylistParser.findNextVideoName(file.name, siblings)
         nextVideoFile = if (nextName != null && parent != null) File(parent, nextName) else null
+        btnPrevVideo.visibility = if (prevVideoFile != null) View.VISIBLE else View.GONE
         btnNextVideo.visibility = if (nextVideoFile != null) View.VISIBLE else View.GONE
 
         val exo = player ?: return
@@ -252,10 +281,45 @@ class PlayerActivity : AppCompatActivity() {
         exo.playWhenReady = true
     }
 
+    private fun playPreviousVideoIfAvailable() {
+        val prev = prevVideoFile ?: return
+        if (prev.exists()) {
+            loadMedia(prev)
+        }
+    }
+
     private fun playNextVideoIfAvailable() {
         val next = nextVideoFile ?: return
         if (next.exists()) {
             loadMedia(next)
+        }
+    }
+
+    private fun showSpeedMenu() {
+        val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val labels = arrayOf("0.75x", "1x", "1.25x", "1.5x", "2x")
+        val idx = speeds.indexOfFirst { abs(it - normalSpeed) < 0.01f }
+        val checked = if (idx >= 0) idx else 1
+        AlertDialog.Builder(this)
+            .setTitle("Playback speed")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                normalSpeed = speeds[which]
+                player?.setPlaybackSpeed(normalSpeed)
+                btnSpeed.text = labels[which]
+                showOverlayBadge("Speed ${labels[which]}")
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun handleBackAction() {
+        if (isFullscreen) {
+            isFullscreen = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            showSystemBars()
+        } else {
+            finish()
         }
     }
 
@@ -307,7 +371,9 @@ class PlayerActivity : AppCompatActivity() {
         val videoWidth = exo.videoSize.width
         val videoHeight = exo.videoSize.height
         val aspect = if (videoWidth > 0 && videoHeight > 0) {
-            Rational(videoWidth, videoHeight)
+            val raw = videoWidth.toFloat() / videoHeight.toFloat()
+            val clamped = raw.coerceIn(1f / 2.39f, 2.39f)
+            Rational((clamped * 1000).toInt(), 1000)
         } else {
             Rational(16, 9)
         }

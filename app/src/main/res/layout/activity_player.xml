@@ -48,18 +48,47 @@
             android:textStyle="bold" />
 
         <Button
+            android:id="@+id/btnPrevVideo"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_frosted_pill"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="&lt;&lt; Prev"
+            android:textAllCaps="false"
+            android:textColor="@color/flow_text_primary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            app:backgroundTint="@null" />
+
+        <Button
             android:id="@+id/btnNextVideo"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_btn_cranberry"
             android:minWidth="0dp"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="10dp"
             android:text="Next &gt;&gt;"
             android:textAllCaps="false"
-            android:textColor="@color/xmas_snow_white"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:visibility="gone"
+            app:backgroundTint="@null" />
+
+        <Button
+            android:id="@+id/btnSpeed"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_frosted_pill"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="1x"
+            android:textAllCaps="false"
+            android:textColor="@color/flow_text_primary"
+            android:textSize="12sp"
             app:backgroundTint="@null" />
 
         <ImageButton
@@ -84,8 +113,8 @@
         android:background="@drawable/bg_frosted_pill"
         android:paddingHorizontal="14dp"
         android:paddingVertical="6dp"
-        android:text="❄ 2x Speed &gt;&gt;"
-        android:textColor="@color/xmas_gold"
+        android:text="2x Speed &gt;&gt;"
+        android:textColor="@color/flow_accent_warm"
         android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />

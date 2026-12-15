@@ -24,6 +24,10 @@ class OnboardingActivity : AppCompatActivity() {
         Step("📂", R.string.onboarding_step3_title, R.string.onboarding_step3_desc)
     )
 
+    companion object {
+        private const val KEY_STEP = "onboarding_step"
+    }
+
     private var currentStep = 0
 
     private lateinit var iconView: TextView
@@ -64,7 +68,13 @@ class OnboardingActivity : AppCompatActivity() {
             }
         }
 
+        currentStep = savedInstanceState?.getInt(KEY_STEP, 0)?.coerceIn(0, steps.lastIndex) ?: 0
         renderStep()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_STEP, currentStep)
     }
 
     private fun renderStep() {

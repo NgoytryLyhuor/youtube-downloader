@@ -1,12 +1,12 @@
 <resources>
     <style name="Theme.YouTubeDownloader" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/xmas_cranberry</item>
+        <item name="colorPrimary">@color/flow_primary</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">@color/xmas_pine</item>
+        <item name="colorSecondary">@color/flow_secondary</item>
         <item name="colorOnSecondary">#FFFFFF</item>
-        <item name="colorSurface">@color/xmas_night_mid</item>
-        <item name="colorOnSurface">@color/xmas_snow_white</item>
-        <item name="android:windowBackground">@color/xmas_night_deep</item>
+        <item name="colorSurface">@color/flow_bg_mid</item>
+        <item name="colorOnSurface">@color/flow_text_primary</item>
+        <item name="android:windowBackground">@color/flow_bg_deep</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

@@ -89,34 +89,34 @@ class PlaylistAdapter(
 
         when (state?.status) {
             ItemStatus.QUEUED -> {
-                showStatus(holder, "Queued", context.getColor(R.color.xmas_text_muted))
+                showStatus(holder, "Queued", context.getColor(R.color.flow_text_muted))
             }
             ItemStatus.DOWNLOADING -> {
-                showStatus(holder, "${state.percent}%", context.getColor(R.color.xmas_gold))
+                showStatus(holder, "${state.percent}%", context.getColor(R.color.flow_accent_warm))
                 holder.progress.visibility = View.VISIBLE
                 holder.progress.progress = state.percent
             }
             ItemStatus.PAUSED -> {
-                showStatus(holder, "Paused · ${state.percent}%", context.getColor(R.color.xmas_text_muted))
+                showStatus(holder, "Paused · ${state.percent}%", context.getColor(R.color.flow_text_muted))
                 holder.progress.visibility = View.VISIBLE
                 holder.progress.progress = state.percent
             }
             ItemStatus.RETRYING -> {
                 val msg = state.message.ifBlank { "Retrying…" }
-                showStatus(holder, msg, context.getColor(R.color.xmas_gold))
+                showStatus(holder, msg, context.getColor(R.color.flow_accent_warm))
             }
             ItemStatus.DONE -> {
-                showStatus(holder, "✓ Done", context.getColor(R.color.xmas_pine))
+                showStatus(holder, "✓ Done", context.getColor(R.color.flow_secondary))
             }
             ItemStatus.FAILED -> {
                 val short = state.message.ifBlank { "Download failed" }
                 val label = if (short.length > 70) short.take(67) + "..." else short
-                showStatus(holder, "Failed: $label", context.getColor(R.color.xmas_cranberry))
+                showStatus(holder, "Failed: $label", context.getColor(R.color.flow_primary))
                 holder.retryButton.visibility = View.VISIBLE
                 holder.retryButton.setOnClickListener { onRetry(item) }
             }
             ItemStatus.SKIPPED -> {
-                showStatus(holder, "Already downloaded", context.getColor(R.color.xmas_ice_blue))
+                showStatus(holder, "Already downloaded", context.getColor(R.color.flow_text_secondary))
             }
             null -> Unit
         }

@@ -47,7 +47,7 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
-    private lateinit var xmasSnowBg: View
+    private lateinit var flowAmbientBg: View
     private lateinit var mainContentColumn: LinearLayout
     private lateinit var downloadTab: LinearLayout
     private lateinit var libraryTab: LinearLayout
@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         rootContainer = findViewById(R.id.rootContainer)
-        xmasSnowBg = findViewById(R.id.xmasSnowBg)
+        flowAmbientBg = findViewById(R.id.flowAmbientBg)
         mainContentColumn = findViewById(R.id.mainContentColumn)
         downloadTab = findViewById(R.id.downloadTab)
         libraryTab = findViewById(R.id.libraryTab)
@@ -208,10 +208,10 @@ class MainActivity : AppCompatActivity() {
         queueClearFinishedButton = findViewById(R.id.queueClearFinishedButton)
         bottomNav = findViewById(R.id.bottomNav)
 
-        // Responsive edge-to-edge padding while keeping snow/lights full-bleed
+        // Responsive edge-to-edge padding while keeping ambient background full-bleed
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            xmasSnowBg.setPadding(0, bars.top, 0, 0)
+            flowAmbientBg.setPadding(0, bars.top, 0, 0)
             mainContentColumn.setPadding(bars.left, bars.top, bars.right, 0)
             bottomNav.setPadding(0, 0, 0, bars.bottom)
             insets
@@ -388,10 +388,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         observeDownloadState()
+        syncTabVisibility(bottomNav.selectedItemId)
 
         if (savedInstanceState == null) {
             handleSharedLink(intent)
         }
+    }
+
+    private fun syncTabVisibility(itemId: Int) {
+        downloadTab.visibility = if (itemId == R.id.nav_download) View.VISIBLE else View.GONE
+        libraryTab.visibility = if (itemId == R.id.nav_library) View.VISIBLE else View.GONE
+        queueTab.visibility = if (itemId == R.id.nav_queue) View.VISIBLE else View.GONE
+        settingsTab.visibility = if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
     }
 
     private fun bindSettings() {
@@ -560,7 +568,7 @@ class MainActivity : AppCompatActivity() {
         handleSharedLink(intent)
     }
 
-    /** Handles "Share → YouTube 1080p Downloader" and YouTube links opened with the app. */
+    /** Handles "Share → FlowSave" and supported links opened with the app. */
     private fun handleSharedLink(intent: Intent?) {
         val rawText = when (intent?.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
@@ -743,7 +751,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Delete ${if (file.isDirectory) "Folder" else "Video"}?")
             .setMessage("Remove '${file.name}' from your phone?")
             .setPositiveButton("Delete") { _, _ ->
-                if (file.isDirectory) file.deleteRecursively() else file.delete()
+                val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
+                if (!deleted && file.exists()) {
+                    Toast.makeText(this, "Could not delete '${file.name}'.", Toast.LENGTH_LONG).show()
+                }
                 loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
             }
             .setNegativeButton("Cancel", null)
@@ -788,7 +799,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             urlBatchSummary.text = parts.joinToString(" · ")
             urlBatchSummary.setTextColor(
-                getColor(if (batch.validUrls.isEmpty()) R.color.xmas_gold else R.color.xmas_text_muted)
+                getColor(if (batch.validUrls.isEmpty()) R.color.flow_accent_warm else R.color.flow_text_muted)
             )
             urlBatchSummary.visibility = View.VISIBLE
         }
@@ -1060,7 +1071,7 @@ class MainActivity : AppCompatActivity() {
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "YouTube Downloader download log")
+                putExtra(Intent.EXTRA_SUBJECT, "FlowSave download log")
                 putExtra(
                     Intent.EXTRA_TEXT,
                     "Download log saved to: ${file.absolutePath}"
@@ -1097,7 +1108,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateYtDlp() {
         setBusy(true, "Updating yt-dlp engine...")
-        CoroutineScope(Dispatchers.IO).launch {
+        uiScope.launch(Dispatchers.IO) {
             try {
                 val status = YoutubeDL.getInstance().updateYoutubeDL(this@MainActivity)
                 DownloadLog.log("UPDATE yt-dlp status=$status")

@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textColor="@color/xmas_snow_white"
+                android:textColor="@color/flow_text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -48,7 +48,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textColor="@color/xmas_text_muted"
+                android:textColor="@color/flow_text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
@@ -80,7 +80,7 @@
             android:minHeight="40dp"
             android:paddingHorizontal="14dp"
             android:textAllCaps="false"
-            android:textColor="@color/xmas_snow_white"
+            android:textColor="@color/flow_text_primary"
             android:textSize="12sp"
             app:backgroundTint="@null" />
 
@@ -94,7 +94,7 @@
             android:minHeight="40dp"
             android:paddingHorizontal="14dp"
             android:textAllCaps="false"
-            android:textColor="@color/xmas_text_muted"
+            android:textColor="@color/flow_text_muted"
             android:textSize="12sp"
             app:backgroundTint="@null" />
     </LinearLayout>

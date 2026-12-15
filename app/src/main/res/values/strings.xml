@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">FlowSave</string>
     <string name="home_title">Save videos simply</string>
-    <string name="xmas_edition_subtitle">Fast MP4 downloads from YouTube and Facebook</string>
+    <string name="flow_subtitle">Fast MP4 downloads from YouTube and Facebook</string>
     <string name="update_engine">Update engine</string>
     <string name="url_hint">Paste one or more YouTube / Facebook links (one per line)</string>
     <string name="paste">Paste</string>

@@ -4,7 +4,7 @@
     android:id="@+id/onboardingRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/xmas_night_deep"
+    android:background="@color/flow_bg_deep"
     android:orientation="vertical"
     android:paddingHorizontal="24dp"
     android:paddingVertical="28dp">
@@ -20,7 +20,7 @@
         android:paddingHorizontal="16dp"
         android:text="@string/onboarding_skip"
         android:textAllCaps="false"
-        android:textColor="@color/xmas_text_muted"
+        android:textColor="@color/flow_text_muted"
         android:textSize="13sp"
         app:backgroundTint="@null" />
 
@@ -54,7 +54,7 @@
                 android:layout_marginTop="20dp"
                 android:gravity="center"
                 android:text="@string/onboarding_step1_title"
-                android:textColor="@color/xmas_snow_white"
+                android:textColor="@color/flow_text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -66,7 +66,7 @@
                 android:gravity="center"
                 android:lineSpacingExtra="4dp"
                 android:text="@string/onboarding_step1_desc"
-                android:textColor="@color/xmas_ice_blue"
+                android:textColor="@color/flow_text_secondary"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -76,7 +76,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:text="●  ○  ○"
-            android:textColor="@color/xmas_cranberry"
+            android:textColor="@color/flow_primary"
             android:textSize="14sp" />
     </LinearLayout>
 
