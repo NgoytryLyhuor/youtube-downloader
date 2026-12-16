@@ -186,8 +186,8 @@
     <string name="settings_section_about">អំពី FlowSave</string>
     <string name="settings_about_version">កំណែ %1$s · Android %2$s</string>
     <string name="settings_whats_new">មានអ្វីថ្មី</string>
-    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave</string>
-    <string name="whats_new_body">• ប៊ូតុងបិទភ្ជាប់តំណស្វ័យប្រវត្តិសម្រាប់ YouTube និង Facebook\n• ពិនិត្យទំហំផ្ទុក និងសម្អាតឯកសារបណ្តោះអាសន្ន\n• បង្ហាញកំណែ yt-dlp និងសញ្ញាជូនដំណឹងអាប់ដេត\n• បញ្ជីចាក់ ម៉ោងកំណត់បិទ និងចាក់សំឡេងផ្ទៃខាងក្រោយ\n• កែលម្អឈ្មោះឯកសារខ្មែរ និងការលុបវីដេអូ</string>
+    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.1.0</string>
+    <string name="whats_new_body">• v1.1.0: កែបញ្ហាការទាញយក TikTok/Facebook សាធារណៈ បន្ថែមការសាកល្បងឡើងវិញ និងសារបញ្ហាច្បាស់លាស់\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)\n• កំណត់ពេលទាញយកផ្ទៃខាងក្រោយ (Wi-Fi / សាកថ្ម / ពេលវេលា)\n• ប្រវត្តិទាញយក ជាមួយបើកក្នុងបណ្ណាល័យ និងទាញយកម្តងទៀត\n• ជ្រើសថតទាញយកផ្ទាល់ខ្លួន និងរៀបចំតាមកម្មវិធី\n• បិទភ្ជាប់តំណស្វ័យប្រវត្តិ សម្អាតទំហំផ្ទុក និងបញ្ជីចាក់/ម៉ោងបិទ</string>
     <string name="whats_new_close">យល់ព្រម</string>
     <string name="player_queue">បញ្ជី</string>
     <string name="player_queue_title">វីដេអូបន្ទាប់ក្នុងថត</string>

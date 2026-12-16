@@ -186,8 +186,8 @@
     <string name="settings_section_about">About FlowSave</string>
     <string name="settings_about_version">Version %1$s · Android %2$s</string>
     <string name="settings_whats_new">What\'s new</string>
-    <string name="whats_new_title">What\'s new in FlowSave</string>
-    <string name="whats_new_body">• Auto-paste clipboard chip for YouTube &amp; Facebook links\n• Storage usage &amp; safe temp-file cleanup\n• yt-dlp engine version &amp; update badge\n• Player queue picker, sleep timer &amp; background audio\n• Improved Khmer filenames, Media3 controls &amp; Scoped Storage delete</string>
+    <string name="whats_new_title">What\'s new in FlowSave v1.1.0</string>
+    <string name="whats_new_body">• v1.1.0: Fixed TikTok/Facebook public video parsing, retry fallback &amp; clearer error messages\n• Added TikTok, Instagram Reels &amp; X (Twitter) support\n• True background download scheduling (Wi-Fi / charging / delay)\n• Download History with Open in Library &amp; Redownload\n• Custom download folder picker &amp; By-platform subfolder mode\n• Clipboard chip, storage cleanup, yt-dlp badge &amp; Player queue/sleep/BG audio</string>
     <string name="whats_new_close">Got it</string>
     <string name="player_queue">Queue</string>
     <string name="player_queue_title">Up next in folder</string>
