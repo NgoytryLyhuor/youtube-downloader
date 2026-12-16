@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">FlowSave</string>
     <string name="home_title">FlowSave</string>
-    <string name="flow_subtitle">Fast MP4 downloads · YouTube &amp; Facebook</string>
+    <string name="flow_subtitle">MP4 · YouTube &amp; Facebook</string>
     <string name="update_engine">Update</string>
     <string name="url_hint">Paste YouTube or Facebook link(s), one per line</string>
     <string name="paste">Paste</string>

@@ -47,7 +47,7 @@ class LibraryAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val file = entries[position]
-        val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("MMM d", Locale.getDefault())
         val dateText = runCatching { dateFormat.format(Date(file.lastModified())) }.getOrDefault("")
         ThumbnailLoader.loadLocalVideo(holder.thumbnail, file)
         if (file.isDirectory) {

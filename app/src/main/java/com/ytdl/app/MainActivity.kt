@@ -122,6 +122,11 @@ class MainActivity : AppCompatActivity() {
     private var activeJob: Job? = null
     private var currentLibraryDir: File? = null
     private var currentLibraryFiles: List<File> = emptyList()
+    companion object {
+        private const val KEY_SELECTED_TAB = "selected_tab"
+    }
+
+    private var currentTabId: Int = R.id.nav_download
     private var currentLibFilter: Int = 0 // 0=All, 1=Videos, 2=Folders
     private var currentLibSort: Int = 0   // 0=Newest, 1=Oldest, 2=Name, 3=Size
     private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
@@ -384,6 +389,7 @@ class MainActivity : AppCompatActivity() {
         bindSettings()
 
         bottomNav.setOnItemSelectedListener { item ->
+            currentTabId = item.itemId
             when (item.itemId) {
                 R.id.nav_download -> {
                     downloadTab.visibility = View.VISIBLE
@@ -420,11 +426,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         observeDownloadState()
-        syncTabVisibility(bottomNav.selectedItemId)
+        currentTabId = savedInstanceState?.getInt(KEY_SELECTED_TAB, R.id.nav_download) ?: R.id.nav_download
+        if (bottomNav.selectedItemId != currentTabId) {
+            bottomNav.selectedItemId = currentTabId
+        }
+        syncTabVisibility(currentTabId)
 
         if (savedInstanceState == null) {
             handleSharedLink(intent)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_SELECTED_TAB, currentTabId)
     }
 
     private fun syncTabVisibility(itemId: Int) {
