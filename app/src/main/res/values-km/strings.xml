@@ -62,7 +62,7 @@
     <string name="settings_pip">រូបភាពក្នុងរូបភាព (PiP)</string>
     <string name="settings_pip_desc">បន្តចាក់វីដេអូក្នុងបង្អួចអណ្តែត</string>
     <string name="settings_battery">សន្សំថ្ម</string>
-    <string name="settings_battery_desc">កាត់បន្ថយការទាញយកដំណាលគ្នាដើម្បីសន្សំថាមពល</string>
+    <string name="settings_battery_desc">ទាញយកវីដេអូក្នុងបញ្ជីមួយម្តងៗជំនួសឱ្យពីរ ដើម្បីសន្សំថ្ម</string>
     <string name="settings_clear_history">សម្អាតប្រវត្តិទាញយក</string>
     <string name="settings_export_log">ចែករំលែកកំណត់ហេតុ</string>
     <string name="settings_view_log">មើលកំណត់ហេតុ</string>

@@ -187,10 +187,20 @@ object ThumbnailLoader {
             val raw = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: retriever.frameAtTime
             raw?.let {
-                if (it.width <= LOCAL_FRAME_WIDTH && it.height <= LOCAL_FRAME_HEIGHT) {
+                // Keep the original aspect ratio (portrait Reels must not be squashed);
+                // ImageView centerCrop handles the final framing.
+                val maxSide = 360
+                val longest = maxOf(it.width, it.height)
+                if (longest <= maxSide) {
                     it
                 } else {
-                    Bitmap.createScaledBitmap(it, LOCAL_FRAME_WIDTH, LOCAL_FRAME_HEIGHT, true)
+                    val scale = maxSide.toFloat() / longest
+                    Bitmap.createScaledBitmap(
+                        it,
+                        (it.width * scale).toInt().coerceAtLeast(1),
+                        (it.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
                 }
             }
         } catch (_: Exception) {

@@ -560,6 +560,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_sm"
+                    android:clipToPadding="false"
+                    android:paddingEnd="@dimen/space_md"
                     android:scrollbars="none"
                     android:visibility="gone">
 
@@ -1012,9 +1014,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@color/flow_nav_bg"
+            android:minHeight="58dp"
             app:itemIconSize="@dimen/nav_icon_size"
             app:itemIconTint="@color/flow_nav_item"
-            app:itemPaddingBottom="6dp"
+            app:itemPaddingBottom="4dp"
             app:itemPaddingTop="6dp"
             app:itemTextColor="@color/flow_nav_item"
             app:labelVisibilityMode="labeled"

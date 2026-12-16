@@ -23,6 +23,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -126,6 +127,12 @@ class MainActivity : AppCompatActivity() {
     private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val deleteRequestLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { _ ->
+        loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -661,7 +668,10 @@ class MainActivity : AppCompatActivity() {
         libHeaderTitle.text = if (isRoot) getString(R.string.library_title) else dir.name
 
         currentLibraryFiles = dir.listFiles()
-            ?.filter { it.isDirectory || it.extension.equals("mp4", true) }
+            ?.filter {
+                !it.name.startsWith(".") &&
+                    (it.isDirectory || it.extension.equals("mp4", true))
+            }
             ?: emptyList()
 
         applyLibraryFilterAndSort()
@@ -855,15 +865,54 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.delete_title, getString(if (file.isDirectory) R.string.delete_folder_title else R.string.delete_video_title)))
             .setMessage(getString(R.string.delete_message, file.name))
-            .setPositiveButton(R.string.delete) { _, _ ->
-                val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
-                if (!deleted && file.exists()) {
-                    Toast.makeText(this, getString(R.string.delete_error, file.name), Toast.LENGTH_LONG).show()
-                }
-                loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
-            }
+            .setPositiveButton(R.string.delete) { _, _ -> deleteLibraryItem(file) }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun deleteLibraryItem(file: File) {
+        val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
+        if (deleted || !file.exists()) {
+            loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+            return
+        }
+        // Scoped Storage (Android 11+) can block direct deletion of media files; ask the system.
+        if (!file.isDirectory && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val uri = findMediaStoreUri(file)
+            if (uri != null) {
+                runCatching {
+                    val request = android.provider.MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+                    deleteRequestLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                }.onSuccess { return }
+            }
+        }
+        Toast.makeText(this, getString(R.string.delete_error, file.name), Toast.LENGTH_LONG).show()
+        loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun findMediaStoreUri(file: File): android.net.Uri? {
+        val collections = listOf(
+            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            android.provider.MediaStore.Files.getContentUri("external")
+        )
+        for (collection in collections) {
+            val uri = runCatching {
+                contentResolver.query(
+                    collection,
+                    arrayOf(android.provider.MediaStore.MediaColumns._ID),
+                    "${android.provider.MediaStore.MediaColumns.DATA}=?",
+                    arrayOf(file.absolutePath),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        android.content.ContentUris.withAppendedId(collection, cursor.getLong(0))
+                    } else null
+                }
+            }.getOrNull()
+            if (uri != null) return uri
+        }
+        return null
     }
 
     private fun pasteFromClipboard() {

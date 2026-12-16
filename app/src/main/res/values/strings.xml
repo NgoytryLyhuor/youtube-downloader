@@ -62,7 +62,7 @@
     <string name="settings_pip">Picture-in-Picture</string>
     <string name="settings_pip_desc">Continue playback in a floating window</string>
     <string name="settings_battery">Battery saver</string>
-    <string name="settings_battery_desc">Limit parallel playlist downloads to reduce power use</string>
+    <string name="settings_battery_desc">Download 1 playlist video at a time instead of 2 to save battery</string>
     <string name="settings_clear_history">Clear download history</string>
     <string name="settings_export_log">Share log</string>
     <string name="settings_view_log">View log</string>
