@@ -81,4 +81,43 @@ class PlaylistParserTest {
         assertEquals(1, result.items.size)
         assertEquals("01:30", result.items[0].duration)
     }
+
+    @Test
+    fun parseInspectJson_handlesNullEntriesAndLeadingNoise() {
+        val raw = """
+            [TikTok] Extracting URL: https://vt.tiktok.com/ZMabc/
+            {
+              "title": "Public TikTok Clip",
+              "webpage_url": "https://www.tiktok.com/@demo/video/12345",
+              "duration": 22,
+              "entries": null,
+              "thumbnail": "https://p16-sign.tiktokcdn.com/thumb.jpg"
+            }
+            trailing info
+        """.trimIndent()
+
+        val result = PlaylistParser.parseInspectJson(raw, "https://vt.tiktok.com/ZMabc/")
+        assertFalse(result.isPlaylist)
+        assertEquals("Public TikTok Clip", result.title)
+        assertEquals(1, result.items.size)
+        assertEquals("00:22", result.items[0].duration)
+        assertEquals("https://p16-sign.tiktokcdn.com/thumb.jpg", result.items[0].thumbnailUrl)
+    }
+
+    @Test
+    fun parseInspectJson_parsesFacebookReel() {
+        val json = """
+            {
+              "title": "Public FB Reel",
+              "webpage_url": "https://www.facebook.com/reel/987654",
+              "duration": 45
+            }
+        """.trimIndent()
+
+        val result = PlaylistParser.parseInspectJson(json, "https://fb.watch/xyz/")
+        assertFalse(result.isPlaylist)
+        assertEquals("Public FB Reel", result.title)
+        assertEquals("https://www.facebook.com/reel/987654", result.items[0].url)
+        assertEquals("00:45", result.items[0].duration)
+    }
 }

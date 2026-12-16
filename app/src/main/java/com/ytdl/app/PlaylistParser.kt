@@ -80,10 +80,17 @@ object PlaylistParser {
         return if (idx >= 0 && idx + 1 < sorted.size) sorted[idx + 1] else null
     }
 
+    fun extractJsonObject(rawText: String): String {
+        val trimmed = rawText.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        return if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
+    }
+
     fun parseInspectJson(jsonText: String, fallbackUrl: String): InspectResult {
-        val json = JSONObject(jsonText)
-        if (json.has("entries")) {
-            val entries = json.getJSONArray("entries")
+        val json = JSONObject(extractJsonObject(jsonText))
+        val entries = json.optJSONArray("entries")
+        if (entries != null && !json.isNull("entries")) {
             val items = mutableListOf<VideoItem>()
             for (i in 0 until entries.length()) {
                 val entry = entries.optJSONObject(i) ?: continue

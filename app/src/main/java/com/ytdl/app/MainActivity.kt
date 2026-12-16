@@ -1258,7 +1258,7 @@ class MainActivity : AppCompatActivity() {
         val batch = YouTubeUrl.parseBatch(rawInput)
         val urls = batch.validUrls
         if (urls.isEmpty()) {
-            setBusy(false, "No supported YouTube or Facebook links found. Check your URL and try again.")
+            setBusy(false, "No supported YouTube, Facebook, TikTok, Instagram, or X links found. Check your URL and try again.")
             return
         }
 
@@ -1278,13 +1278,7 @@ class MainActivity : AppCompatActivity() {
                 val url = urls.first()
                 DownloadLog.log("FETCH url=$url")
                 try {
-                    val request = YoutubeDLRequest(url).apply {
-                        addOption("--flat-playlist")
-                        addOption("--dump-single-json")
-                        addOption("--no-warnings")
-                    }
-                    val response = YoutubeDL.getInstance().execute(request, null, null)
-                    val result = PlaylistParser.parseInspectJson(response.out, url)
+                    val result = executeInspectWithFallback(url)
                     DownloadLog.log("FETCH ok playlist=${result.isPlaylist} items=${result.items.size} title=${result.title}")
 
                     withContext(Dispatchers.Main) {
@@ -1324,13 +1318,7 @@ class MainActivity : AppCompatActivity() {
                 urls.forEachIndexed { pos, url ->
                     DownloadLog.log("FETCH-BATCH [${pos + 1}/${urls.size}] url=$url")
                     try {
-                        val request = YoutubeDLRequest(url).apply {
-                            addOption("--flat-playlist")
-                            addOption("--dump-single-json")
-                            addOption("--no-warnings")
-                        }
-                        val response = YoutubeDL.getInstance().execute(request, null, null)
-                        val parsed = PlaylistParser.parseInspectJson(response.out, url)
+                        val parsed = executeInspectWithFallback(url)
                         for (item in parsed.items) {
                             collected += item.copy(index = nextIdx++)
                         }
@@ -1373,48 +1361,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun friendlyInspectError(url: String, error: Exception): String {
+    private fun executeInspectWithFallback(url: String): InspectResult {
         val host = runCatching { java.net.URI(url).host }.getOrNull()
-        val detail = error.message.orEmpty().lowercase()
-        val platform = YouTubeUrl.platformLabel(url)
-        if (YouTubeUrl.isFacebookHost(host)) {
-            return when {
-                "login" in detail || "private" in detail || "sign in" in detail ->
-                    "This Facebook video is private or requires login. Use a public video link."
-                "group" in detail -> "Group videos are not supported. Use a public Facebook video link."
-                "expired" in detail || "token" in detail -> "This Facebook link has expired. Copy a fresh public link."
-                "deleted" in detail || "not found" in detail || "404" in detail ->
-                    "This Facebook video was deleted or could not be found."
-                "country" in detail || "region" in detail || "geo" in detail ->
-                    "This Facebook video is restricted in your region."
-                "unsupported url" in detail ->
-                    "This Facebook link type is not supported. Use a public watch or video link."
-                else -> "Facebook could not provide this video. Make sure the post is public and try again."
+        val isYouTube = YouTubeUrl.isYouTubeHost(host)
+
+        val primaryRequest = YoutubeDLRequest(url).apply {
+            if (isYouTube) {
+                addOption("--flat-playlist")
+            } else {
+                addOption("--no-playlist")
             }
+            addOption("--dump-single-json")
+            addOption("--no-warnings")
+            addOption("--socket-timeout", "25")
         }
-        if (YouTubeUrl.isTikTokHost(host) || YouTubeUrl.isInstagramHost(host) || YouTubeUrl.isXHost(host)) {
-            return when {
-                "login" in detail || "private" in detail || "sign in" in detail || "cookies" in detail ->
-                    "This $platform post is private or requires login. Use a public link."
-                "removed" in detail || "deleted" in detail || "not found" in detail || "404" in detail ->
-                    "This $platform video was deleted or could not be found."
-                "country" in detail || "region" in detail || "geo" in detail ->
-                    "This $platform video is restricted in your region."
-                "unsupported url" in detail ->
-                    "This $platform link type is not supported. Use a direct public video/reel link."
-                else -> "$platform could not provide this video. Make sure the post is public and try again."
+
+        return try {
+            val response = YoutubeDL.getInstance().execute(primaryRequest, null, null)
+            PlaylistParser.parseInspectJson(response.out, url)
+        } catch (firstError: Exception) {
+            if (isYouTube) throw firstError
+            DownloadLog.log("FETCH retry with browser UA url=$url prev=${firstError.message?.take(120)}")
+            val fallbackRequest = YoutubeDLRequest(url).apply {
+                addOption("--no-playlist")
+                addOption("--dump-single-json")
+                addOption("--no-warnings")
+                addOption("--socket-timeout", "30")
+                addOption(
+                    "--user-agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                )
             }
-        }
-        return when {
-            "private" in detail || "members-only" in detail || "sign in" in detail ->
-                "This video is private or requires sign-in."
-            "not available" in detail || "geo" in detail || "country" in detail ->
-                "This video is not available in your region."
-            "removed" in detail || "deleted" in detail || "unavailable" in detail ->
-                "This video was deleted or is no longer available."
-            else -> "Could not read this link. Check the URL and try again."
+            val response = YoutubeDL.getInstance().execute(fallbackRequest, null, null)
+            PlaylistParser.parseInspectJson(response.out, url)
         }
     }
+
+    private fun friendlyInspectError(url: String, error: Exception): String =
+        InspectErrorMapper.map(url, error.message)
 
     /** Marks videos that are already in the folder's download archive with a status chip. */
     private fun previewArchivedItems(result: InspectResult) {
