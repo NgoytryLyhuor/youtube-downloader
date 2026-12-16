@@ -78,7 +78,7 @@ class InspectErrorMapperTest {
             "ERROR: [Instagram] DdcgJZATSq6: Requested content is not available, rate-limit reached or login required. Use --cookies"
         )
         assertTrue(msg.contains("Instagram"))
-        assertTrue(msg.contains("anonymous") || msg.contains("rate-limited"))
+        assertTrue(msg.contains("cookies.txt") && msg.contains("login"))
     }
 
     @Test
