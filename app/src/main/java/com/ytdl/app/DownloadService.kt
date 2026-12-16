@@ -856,13 +856,19 @@ class DownloadService : Service() {
         // retry can never get stuck in that state.
         clearStalePartials(targetDir, item, isPlaylist, total)
 
+        val isShortFormSocial = run {
+            val host = runCatching { java.net.URI(item.url).host }.getOrNull()
+            YouTubeUrl.isTikTokHost(host) || YouTubeUrl.isInstagramHost(host) || YouTubeUrl.isXHost(host)
+        }
+        val firstUseAria2 = !isShortFormSocial
+
         return try {
             executeDownload(
                 item = item,
                 formatSelector = formatSelector,
                 targetDir = targetDir,
                 template = template,
-                useAria2 = true,
+                useAria2 = firstUseAria2,
                 total = total,
                 archivePath = archivePath,
                 onProgress = onProgress,
@@ -876,13 +882,17 @@ class DownloadService : Service() {
             throw e
         } catch (e: Exception) {
             val firstError = rootCauseMessage(e)
-            DownloadLog.logError("FAIL-ARIA2 [${item.index}/$total]", firstError, e)
+            DownloadLog.logError(if (firstUseAria2) "FAIL-ARIA2 [${item.index}/$total]" else "FAIL-TRY1 [${item.index}/$total]", firstError, e)
             // aria2 can leave a corrupt .part/.aria2 control file. If the native retry resumes
             // from it, the same video fails again on every retry. Remove this item's leftovers
             // first so the second attempt starts clean.
             clearStalePartials(targetDir, item, isPlaylist, total)
             if (cancelled || item.index in cancelledItems) {
                 return DownloadAttemptResult(false, "Cancelled", cancelled = true)
+            }
+            if (!firstUseAria2) {
+                // TikTok intermittently rejects back-to-back requests without impersonation.
+                runCatching { Thread.sleep(1200L) }
             }
             onRetry()
             onMessage("Retrying with the native downloader: ${item.title}")
@@ -980,6 +990,7 @@ class DownloadService : Service() {
             addOption("-f", formatSelector)
             addOption("--merge-output-format", "mp4")
             addOption("--no-playlist")
+            addOption("--no-update")
             addOption("--concurrent-fragments", FRAGMENT_CONCURRENCY)
             addOption("--retries", "10")
             addOption("--fragment-retries", "20")

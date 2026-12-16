@@ -186,8 +186,8 @@
     <string name="settings_section_about">អំពី FlowSave</string>
     <string name="settings_about_version">កំណែ %1$s · Android %2$s</string>
     <string name="settings_whats_new">មានអ្វីថ្មី</string>
-    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.1.0</string>
-    <string name="whats_new_body">• v1.1.0: កែបញ្ហាការទាញយក TikTok/Facebook សាធារណៈ បន្ថែមការសាកល្បងឡើងវិញ និងសារបញ្ហាច្បាស់លាស់\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)\n• កំណត់ពេលទាញយកផ្ទៃខាងក្រោយ (Wi-Fi / សាកថ្ម / ពេលវេលា)\n• ប្រវត្តិទាញយក ជាមួយបើកក្នុងបណ្ណាល័យ និងទាញយកម្តងទៀត\n• ជ្រើសថតទាញយកផ្ទាល់ខ្លួន និងរៀបចំតាមកម្មវិធី\n• បិទភ្ជាប់តំណស្វ័យប្រវត្តិ សម្អាតទំហំផ្ទុក និងបញ្ជីចាក់/ម៉ោងបិទ</string>
+    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.1.1</string>
+    <string name="whats_new_body">• v1.1.1: ទាញយក TikTok/IG/X ផ្ទាល់ដោយសាកល្បងឡើងវិញឆ្លាតវៃ បង្ហាញសារបញ្ហា Instagram និង GitHub updater ច្បាស់លាស់\n• v1.1.0: កែបញ្ហាការទាញយក TikTok/Facebook សាធារណៈ\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)\n• កំណត់ពេលទាញយកផ្ទៃខាងក្រោយ\n• ប្រវត្តិទាញយក និងជ្រើសថតផ្ទាល់ខ្លួន</string>
     <string name="whats_new_close">យល់ព្រម</string>
     <string name="player_queue">បញ្ជី</string>
     <string name="player_queue_title">វីដេអូបន្ទាប់ក្នុងថត</string>

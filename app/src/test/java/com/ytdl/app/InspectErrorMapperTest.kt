@@ -72,6 +72,16 @@ class InspectErrorMapperTest {
     }
 
     @Test
+    fun instagram_loginOrRateLimit_explainsAnonymousBlockHonestly() {
+        val msg = InspectErrorMapper.map(
+            "https://www.instagram.com/reel/DdcgJZATSq6/",
+            "ERROR: [Instagram] DdcgJZATSq6: Requested content is not available, rate-limit reached or login required. Use --cookies"
+        )
+        assertTrue(msg.contains("Instagram"))
+        assertTrue(msg.contains("anonymous") || msg.contains("rate-limited"))
+    }
+
+    @Test
     fun unknownError_includesSanitizedReason() {
         val msg = InspectErrorMapper.map(
             "https://www.tiktok.com/@user/video/1",

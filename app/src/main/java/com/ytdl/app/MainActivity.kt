@@ -1373,6 +1373,7 @@ class MainActivity : AppCompatActivity() {
             }
             addOption("--dump-single-json")
             addOption("--no-warnings")
+            addOption("--no-update")
             addOption("--socket-timeout", "25")
         }
 
@@ -1386,6 +1387,7 @@ class MainActivity : AppCompatActivity() {
                 addOption("--no-playlist")
                 addOption("--dump-single-json")
                 addOption("--no-warnings")
+                addOption("--no-update")
                 addOption("--socket-timeout", "30")
                 addOption(
                     "--user-agent",
@@ -1571,8 +1573,17 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 DownloadLog.logError("UPDATE failed", e.message ?: "update failed", e)
+                val causeText = generateSequence<Throwable>(e) { it.cause }
+                    .mapNotNull { it.message }
+                    .joinToString(" ")
+                    .lowercase()
+                val msg = if ("api.github.com" in causeText || "releases/latest" in causeText || "filenotfound" in causeText) {
+                    "GitHub rate-limited the update check. Try again in a few minutes or switch network (Wi-Fi/4G)."
+                } else {
+                    "Update failed: ${e.message}"
+                }
                 withContext(Dispatchers.Main) {
-                    setBusy(false, "Update failed: ${e.message}")
+                    setBusy(false, msg)
                 }
             }
         }
