@@ -1653,36 +1653,41 @@ class MainActivity : AppCompatActivity() {
         container.addView(chargingCheck)
 
         var chosenIdx = 0
-        val pendingCount = ScheduledDownloadWorker.pendingCount(this)
-        val builder = AlertDialog.Builder(this)
-            .setTitle(R.string.schedule_title)
-            .setSingleChoiceItems(options, 0) { _, which -> chosenIdx = which }
-            .setView(container)
-            .setPositiveButton(R.string.schedule_action) { _, _ ->
-                val targetDir = targetDirFor(result).apply { mkdirs() }
-                val taskItems = selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) }
-                val forceWifi = chosenIdx == 4 || wifiCheck.isChecked
-                ScheduledDownloadWorker.enqueue(
-                    context = this,
-                    items = taskItems,
-                    targetDir = targetDir,
-                    isPlaylist = result.isPlaylist,
-                    quality = selectedQuality,
-                    delayMinutes = delays[chosenIdx],
-                    wifiOnly = forceWifi,
-                    requiresCharging = chargingCheck.isChecked,
-                    label = result.title
-                )
-                Toast.makeText(this, getString(R.string.schedule_saved, taskItems.size), Toast.LENGTH_LONG).show()
+        uiScope.launch {
+            val pendingCount = withContext(Dispatchers.IO) {
+                ScheduledDownloadWorker.pendingCount(this@MainActivity)
             }
-            .setNegativeButton(R.string.cancel, null)
-        if (pendingCount > 0) {
-            builder.setNeutralButton(getString(R.string.schedule_cancel_all, pendingCount)) { _, _ ->
-                ScheduledDownloadWorker.cancelAll(this)
-                Toast.makeText(this, getString(R.string.schedule_cancelled), Toast.LENGTH_SHORT).show()
+            if (isFinishing || isDestroyed) return@launch
+            val builder = AlertDialog.Builder(this@MainActivity)
+                .setTitle(R.string.schedule_title)
+                .setSingleChoiceItems(options, 0) { _, which -> chosenIdx = which }
+                .setView(container)
+                .setPositiveButton(R.string.schedule_action) { _, _ ->
+                    val targetDir = targetDirFor(result).apply { mkdirs() }
+                    val taskItems = selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) }
+                    val forceWifi = chosenIdx == 4 || wifiCheck.isChecked
+                    ScheduledDownloadWorker.enqueue(
+                        context = this@MainActivity,
+                        items = taskItems,
+                        targetDir = targetDir,
+                        isPlaylist = result.isPlaylist,
+                        quality = selectedQuality,
+                        delayMinutes = delays[chosenIdx],
+                        wifiOnly = forceWifi,
+                        requiresCharging = chargingCheck.isChecked,
+                        label = result.title
+                    )
+                    Toast.makeText(this@MainActivity, getString(R.string.schedule_saved, taskItems.size), Toast.LENGTH_LONG).show()
+                }
+                .setNegativeButton(R.string.cancel, null)
+            if (pendingCount > 0) {
+                builder.setNeutralButton(getString(R.string.schedule_cancel_all, pendingCount)) { _, _ ->
+                    ScheduledDownloadWorker.cancelAll(this@MainActivity)
+                    Toast.makeText(this@MainActivity, getString(R.string.schedule_cancelled), Toast.LENGTH_SHORT).show()
+                }
             }
+            builder.show()
         }
-        builder.show()
     }
 
     private fun showHistoryDialog() {
