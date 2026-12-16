@@ -132,6 +132,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var folderCustomBtn: Button
     private lateinit var folderPathText: TextView
     private lateinit var chooseFolderButton: Button
+    private lateinit var cookiesStatusText: TextView
+    private lateinit var importCookiesButton: Button
+    private lateinit var clearCookiesButton: Button
+    private lateinit var lanShareStatusText: TextView
+    private lateinit var lanShareToggleButton: Button
+    private lateinit var lanShareCopyButton: Button
+    private var lanShareServer: LanShareServer? = null
+    private var lanShareUrl: String? = null
 
     private lateinit var adapter: PlaylistAdapter
     private lateinit var libraryAdapter: LibraryAdapter
@@ -182,6 +190,44 @@ class MainActivity : AppCompatActivity() {
         AppSettings.setFolderMode(this, AppSettings.FOLDER_MODE_CUSTOM)
         refreshFolderSettingsUi()
         Toast.makeText(this, getString(R.string.settings_folder_updated, resolved.absolutePath), Toast.LENGTH_SHORT).show()
+    }
+
+    private val cookiesPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        uiScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                        it.readText()
+                    }.orEmpty()
+                    if (!CookiesStore.looksLikeNetscapeCookies(content)) {
+                        -1
+                    } else {
+                        CookiesStore.save(this@MainActivity, content)
+                    }
+                }.getOrDefault(-2)
+            }
+            when {
+                result > 0 -> Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.settings_cookies_imported, result),
+                    Toast.LENGTH_SHORT
+                ).show()
+                result == -1 -> Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.settings_cookies_invalid),
+                    Toast.LENGTH_LONG
+                ).show()
+                else -> Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.settings_cookies_error),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            refreshCookiesUi()
+        }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -386,6 +432,12 @@ class MainActivity : AppCompatActivity() {
         folderCustomBtn = findViewById(R.id.folderCustomBtn)
         folderPathText = findViewById(R.id.folderPathText)
         chooseFolderButton = findViewById(R.id.chooseFolderButton)
+        cookiesStatusText = findViewById(R.id.cookiesStatusText)
+        importCookiesButton = findViewById(R.id.importCookiesButton)
+        clearCookiesButton = findViewById(R.id.clearCookiesButton)
+        lanShareStatusText = findViewById(R.id.lanShareStatusText)
+        lanShareToggleButton = findViewById(R.id.lanShareToggleButton)
+        lanShareCopyButton = findViewById(R.id.lanShareCopyButton)
 
         adapter = PlaylistAdapter(
             onSelectionChanged = { selectedCount ->
@@ -693,6 +745,25 @@ class MainActivity : AppCompatActivity() {
             folderPickerLauncher.launch(null)
         }
         refreshFolderSettingsUi()
+
+        importCookiesButton.setOnClickListener {
+            cookiesPickerLauncher.launch(arrayOf("text/plain", "*/*"))
+        }
+        clearCookiesButton.setOnClickListener {
+            CookiesStore.clear(this)
+            refreshCookiesUi()
+            Toast.makeText(this, getString(R.string.settings_cookies_removed), Toast.LENGTH_SHORT).show()
+        }
+        refreshCookiesUi()
+
+        lanShareToggleButton.setOnClickListener { toggleLanShare() }
+        lanShareCopyButton.setOnClickListener {
+            val url = lanShareUrl ?: return@setOnClickListener
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("FlowSave LAN URL", url))
+            Toast.makeText(this, getString(R.string.settings_lan_copied), Toast.LENGTH_SHORT).show()
+        }
+        refreshLanShareUi()
 
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
@@ -1375,6 +1446,9 @@ class MainActivity : AppCompatActivity() {
             addOption("--no-warnings")
             addOption("--no-update")
             addOption("--socket-timeout", "25")
+            CookiesStore.activeFile(this@MainActivity)?.let { cookieFile ->
+                addOption("--cookies", cookieFile.absolutePath)
+            }
         }
 
         return try {
@@ -1389,6 +1463,9 @@ class MainActivity : AppCompatActivity() {
                 addOption("--no-warnings")
                 addOption("--no-update")
                 addOption("--socket-timeout", "30")
+                CookiesStore.activeFile(this@MainActivity)?.let { cookieFile ->
+                    addOption("--cookies", cookieFile.absolutePath)
+                }
                 addOption(
                     "--user-agent",
                     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -1577,8 +1654,31 @@ class MainActivity : AppCompatActivity() {
                     .mapNotNull { it.message }
                     .joinToString(" ")
                     .lowercase()
-                val msg = if ("api.github.com" in causeText || "releases/latest" in causeText || "filenotfound" in causeText) {
-                    "GitHub rate-limited the update check. Try again in a few minutes or switch network (Wi-Fi/4G)."
+                val shouldTryMirror = "api.github.com" in causeText ||
+                    "releases/latest" in causeText ||
+                    "filenotfound" in causeText ||
+                    "403" in causeText ||
+                    "429" in causeText
+                if (shouldTryMirror) {
+                    DownloadLog.log("UPDATE trying direct non-API mirror...")
+                    val mirrorResult = YtDlpMirrorUpdater.downloadAndInstall(this@MainActivity)
+                    if (mirrorResult.success) {
+                        val ver = runCatching { YoutubeDL.getInstance().version(this@MainActivity) }.getOrNull()
+                        if (!ver.isNullOrBlank()) {
+                            AppSettings.setCachedEngineVersion(this@MainActivity, ver)
+                        }
+                        DownloadLog.log("UPDATE mirror ok version=$ver bytes=${mirrorResult.bytes}")
+                        withContext(Dispatchers.Main) {
+                            if (!ver.isNullOrBlank()) applyEngineVersionUi(ver)
+                            setBusy(false, getString(R.string.ytdlp_update_mirror_ok))
+                        }
+                        return@launch
+                    } else {
+                        DownloadLog.log("UPDATE mirror failed: ${mirrorResult.message}")
+                    }
+                }
+                val msg = if (shouldTryMirror) {
+                    "Update failed (GitHub API rate limit & mirror failed). Try again later or switch to 4G."
                 } else {
                     "Update failed: ${e.message}"
                 }
@@ -1731,7 +1831,57 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun refreshCookiesUi() {
+        val count = CookiesStore.activeCount(this)
+        if (count > 0) {
+            cookiesStatusText.text = getString(R.string.settings_cookies_active, count)
+            clearCookiesButton.visibility = View.VISIBLE
+        } else {
+            cookiesStatusText.text = getString(R.string.settings_cookies_none)
+            clearCookiesButton.visibility = View.GONE
+        }
+    }
+
+    private fun toggleLanShare() {
+        val current = lanShareServer
+        if (current != null && current.isRunning) {
+            current.stop()
+            lanShareServer = null
+            lanShareUrl = null
+            refreshLanShareUi()
+            return
+        }
+        val ip = LanShareServer.findLocalIpAddress()
+        if (ip == null) {
+            Toast.makeText(this, getString(R.string.settings_lan_no_wifi), Toast.LENGTH_LONG).show()
+            return
+        }
+        val server = LanShareServer(getBaseDownloadDir(), LanShareServer.DEFAULT_PORT)
+        if (server.start()) {
+            lanShareServer = server
+            lanShareUrl = "http://$ip:${server.port}"
+        } else {
+            Toast.makeText(this, getString(R.string.settings_lan_error), Toast.LENGTH_SHORT).show()
+        }
+        refreshLanShareUi()
+    }
+
+    private fun refreshLanShareUi() {
+        val running = lanShareServer?.isRunning == true && !lanShareUrl.isNullOrBlank()
+        if (running) {
+            lanShareStatusText.text = getString(R.string.settings_lan_running, lanShareUrl)
+            lanShareToggleButton.text = getString(R.string.settings_lan_stop)
+            lanShareCopyButton.visibility = View.VISIBLE
+        } else {
+            lanShareStatusText.text = getString(R.string.settings_lan_desc)
+            lanShareToggleButton.text = getString(R.string.settings_lan_start)
+            lanShareCopyButton.visibility = View.GONE
+        }
+    }
+
     override fun onDestroy() {
+        lanShareServer?.stop()
+        lanShareServer = null
         uiScope.cancel()
         super.onDestroy()
     }

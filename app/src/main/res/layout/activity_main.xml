@@ -1115,6 +1115,112 @@
                                 android:visibility="gone"
                                 app:backgroundTint="@null" />
                         </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:background="@color/flow_divider" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingTop="@dimen/space_sm">
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_cookies_title" />
+
+                            <TextView
+                                android:id="@+id/cookiesStatusText"
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/settings_cookies_none" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:orientation="horizontal">
+
+                                <Button
+                                    android:id="@+id/importCookiesButton"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/settings_cookies_import"
+                                    app:backgroundTint="@null" />
+
+                                <Button
+                                    android:id="@+id/clearCookiesButton"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:text="@string/settings_cookies_remove"
+                                    android:visibility="gone"
+                                    app:backgroundTint="@null" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:background="@color/flow_divider" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingTop="@dimen/space_sm">
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_lan_title" />
+
+                            <TextView
+                                android:id="@+id/lanShareStatusText"
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/settings_lan_desc" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:orientation="horizontal">
+
+                                <Button
+                                    android:id="@+id/lanShareToggleButton"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/settings_lan_start"
+                                    app:backgroundTint="@null" />
+
+                                <Button
+                                    android:id="@+id/lanShareCopyButton"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:text="@string/settings_lan_copy"
+                                    android:visibility="gone"
+                                    app:backgroundTint="@null" />
+                            </LinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
 
                     <!-- Section 3: Diagnostics & Data -->

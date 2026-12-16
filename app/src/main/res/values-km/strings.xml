@@ -186,8 +186,8 @@
     <string name="settings_section_about">អំពី FlowSave</string>
     <string name="settings_about_version">កំណែ %1$s · Android %2$s</string>
     <string name="settings_whats_new">មានអ្វីថ្មី</string>
-    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.1.1</string>
-    <string name="whats_new_body">• v1.1.1: ទាញយក TikTok/IG/X ផ្ទាល់ដោយសាកល្បងឡើងវិញឆ្លាតវៃ បង្ហាញសារបញ្ហា Instagram និង GitHub updater ច្បាស់លាស់\n• v1.1.0: កែបញ្ហាការទាញយក TikTok/Facebook សាធារណៈ\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)\n• កំណត់ពេលទាញយកផ្ទៃខាងក្រោយ\n• ប្រវត្តិទាញយក និងជ្រើសថតផ្ទាល់ខ្លួន</string>
+    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.2.0</string>
+    <string name="whats_new_body">• v1.2.0: នាំចូល cookies.txt (សម្រាប់ Instagram និងតំណឯកជន) អាប់ដេត yt-dlp តាម mirror ផ្ទាល់ និងចែករំលែកវីដេអូតាម Wi-Fi LAN\n• v1.1.1: ទាញយក TikTok/IG/X ផ្ទាល់ដោយសាកល្បងឡើងវិញឆ្លាតវៃ\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)\n• កំណត់ពេលទាញយកផ្ទៃខាងក្រោយ និងប្រវត្តិទាញយក\n• ជ្រើសថតផ្ទាល់ខ្លួន</string>
     <string name="whats_new_close">យល់ព្រម</string>
     <string name="player_queue">បញ្ជី</string>
     <string name="player_queue_title">វីដេអូបន្ទាប់ក្នុងថត</string>
@@ -231,4 +231,23 @@
     <string name="settings_folder_choose">ជ្រើសថត</string>
     <string name="settings_folder_unsupported">ទីតាំងនោះមិនមែនជាថតផ្ទុកក្នុងទូរស័ព្ទទេ។ សូមជ្រើសថតក្នុង Internal storage។</string>
     <string name="settings_folder_updated">បានកំណត់ថតទាញយកទៅ %1$s</string>
+    <string name="ytdlp_update_mirror_ok">បានអាប់ដេត yt-dlp តាម mirror ផ្ទាល់។</string>
+    <string name="settings_cookies_title">Cookies (Instagram / តំណឯកជន)</string>
+    <string name="settings_cookies_none">មិនទាន់នាំចូល · Netscape cookies.txt</string>
+    <string name="settings_cookies_active">កំពុងប្រើ · %1$d cookie(s)</string>
+    <string name="settings_cookies_import">នាំចូល cookies.txt</string>
+    <string name="settings_cookies_remove">លុបចេញ</string>
+    <string name="settings_cookies_imported">បាននាំចូល %1$d cookie(s)។</string>
+    <string name="settings_cookies_removed">បានលុប cookies ចេញ។</string>
+    <string name="settings_cookies_invalid">មិនមែនជាឯកសារ Netscape cookies.txt ត្រឹមត្រូវទេ។</string>
+    <string name="settings_cookies_error">មិនអាចអានឯកសារដែលបានជ្រើសទេ។</string>
+    <string name="settings_lan_title">ចែករំលែកតាម Wi-Fi LAN</string>
+    <string name="settings_lan_desc">ចែករំលែក MP4 ទៅកាន់ browser លើ Wi-Fi ដូចគ្នា</string>
+    <string name="settings_lan_running">បើកលើ PC/ទូរស័ព្ទ: %1$s</string>
+    <string name="settings_lan_start">ចាប់ផ្តើមចែករំលែក</string>
+    <string name="settings_lan_stop">បញ្ឈប់</string>
+    <string name="settings_lan_copy">ចម្លង URL</string>
+    <string name="settings_lan_copied">បានចម្លង URL LAN។</string>
+    <string name="settings_lan_no_wifi">សូមភ្ជាប់ Wi-Fi ឬ hotspot ជាមុនសិន។</string>
+    <string name="settings_lan_error">មិនអាចចាប់ផ្តើម server លើ port 8080 បានទេ។</string>
 </resources>

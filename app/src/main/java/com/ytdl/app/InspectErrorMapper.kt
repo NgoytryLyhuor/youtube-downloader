@@ -68,9 +68,9 @@ object InspectErrorMapper {
                     "This $platform video is restricted in your region."
                 "login" in detail || "sign in" in detail || "requires authentication" in detail || "cookies" in detail ->
                     if (YouTubeUrl.isInstagramHost(host)) {
-                        "Instagram blocked anonymous access or rate-limited this IP (even for public Reels). Try again later on another network (Wi-Fi/4G)."
+                        "Instagram requires login for this link. Import cookies.txt in Settings or try another network (Wi-Fi/4G)."
                     } else {
-                        "$platform asked for login for this link. Try updating yt-dlp or use a direct public video link."
+                        "$platform asked for login for this link. Import cookies.txt in Settings or use a direct public video link."
                     }
                 "private" in detail ->
                     "This $platform post appears to be private or restricted."

@@ -991,6 +991,9 @@ class DownloadService : Service() {
             addOption("--merge-output-format", "mp4")
             addOption("--no-playlist")
             addOption("--no-update")
+            CookiesStore.activeFile(this@DownloadService)?.let { cookieFile ->
+                addOption("--cookies", cookieFile.absolutePath)
+            }
             addOption("--concurrent-fragments", FRAGMENT_CONCURRENCY)
             addOption("--retries", "10")
             addOption("--fragment-retries", "20")
