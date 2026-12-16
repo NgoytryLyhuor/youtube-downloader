@@ -134,6 +134,63 @@
                         android:layout_marginTop="6dp"
                         android:visibility="gone" />
 
+                    <!-- Auto-detected clipboard link chip -->
+                    <LinearLayout
+                        android:id="@+id/clipboardChipRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_card_compact"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="10dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="4dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/clipboardChipText"
+                            style="@style/TextAppearance.FlowSave.Meta"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/flow_text_primary" />
+
+                        <Button
+                            android:id="@+id/clipboardPasteAnalyzeBtn"
+                            style="@style/Widget.FlowSave.Button.Pill"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_pill_selected"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="4dp"
+                            android:text="@string/clipboard_paste_analyze"
+                            android:textColor="#FFFFFF"
+                            android:textSize="@dimen/text_badge"
+                            android:textStyle="bold"
+                            app:backgroundTint="@null" />
+
+                        <Button
+                            android:id="@+id/clipboardDismissBtn"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:layout_marginStart="2dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/clipboard_dismiss"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:padding="0dp"
+                            android:text="×"
+                            android:textColor="@color/flow_text_muted"
+                            android:textSize="16sp"
+                            app:backgroundTint="@null" />
+                    </LinearLayout>
+
                     <Button
                         android:id="@+id/fetchButton"
                         style="@style/Widget.FlowSave.Button.Primary"
@@ -974,6 +1031,53 @@
                         android:orientation="vertical"
                         android:padding="@dimen/card_padding">
 
+                        <TextView
+                            style="@style/TextAppearance.FlowSave.CardTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_storage_title" />
+
+                        <TextView
+                            android:id="@+id/storageSummaryText"
+                            style="@style/TextAppearance.FlowSave.Meta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/settings_storage_scanning" />
+
+                        <ProgressBar
+                            android:id="@+id/storageUsageBar"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="5dp"
+                            android:layout_marginTop="6dp"
+                            android:max="100"
+                            android:progress="0"
+                            android:progressDrawable="@drawable/progress_festive" />
+
+                        <Button
+                            android:id="@+id/cleanTempButton"
+                            style="@style/Widget.FlowSave.Button.Pill"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_xs"
+                            android:text="@string/settings_clean_temp"
+                            app:backgroundTint="@null" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginVertical="@dimen/space_sm"
+                            android:background="@color/flow_divider" />
+
+                        <TextView
+                            android:id="@+id/engineVersionText"
+                            style="@style/TextAppearance.FlowSave.Meta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="@dimen/space_xs"
+                            android:text="@string/settings_engine_unknown" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -1006,6 +1110,53 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/space_xs"
                             android:text="@string/settings_clear_history"
+                            app:backgroundTint="@null" />
+                    </LinearLayout>
+
+                    <!-- Section 4: About FlowSave -->
+                    <TextView
+                        style="@style/TextAppearance.FlowSave.SectionHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_lg"
+                        android:text="@string/settings_section_about" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_frosted_card"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/card_padding">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/app_name" />
+
+                            <TextView
+                                android:id="@+id/aboutVersionText"
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/whatsNewButton"
+                            style="@style/Widget.FlowSave.Button.Pill"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/space_xs"
+                            android:text="@string/settings_whats_new"
                             app:backgroundTint="@null" />
                     </LinearLayout>
                 </LinearLayout>

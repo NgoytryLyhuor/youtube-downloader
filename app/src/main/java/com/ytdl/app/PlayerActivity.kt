@@ -1,8 +1,12 @@
 package com.ytdl.app
 
 import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -24,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
 import androidx.core.view.GestureDetectorCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -43,12 +48,17 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_TITLE = "extra_title"
         private const val SEEK_MS = 10_000L
         private const val PREFS_NAME = "ytdl_playback_positions"
+        private const val BG_AUDIO_CHANNEL_ID = "flowsave_bg_audio"
+        private const val BG_AUDIO_NOTIF_ID = 2002
     }
 
     private lateinit var playerView: PlayerView
     private lateinit var playerTopBar: LinearLayout
     private lateinit var playerPlaylistRow: LinearLayout
     private lateinit var playerTitle: TextView
+    private lateinit var btnQueue: Button
+    private lateinit var btnSleep: Button
+    private lateinit var btnBgAudio: Button
     private lateinit var btnPrevVideo: Button
     private lateinit var btnNextVideo: Button
     private lateinit var btnSpeed: Button
@@ -59,9 +69,13 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var audioManager: AudioManager
     private var maxVolume = 15
     private var currentFilePath: String = ""
+    private var siblingMp4Files: List<File> = emptyList()
     private var prevVideoFile: File? = null
     private var nextVideoFile: File? = null
     private var isFullscreen = false
+    private var sleepDeadlineMs: Long = 0L
+    private var sleepAtEndOfVideo: Boolean = false
+    private var bgAudioEnabled: Boolean = false
 
     private var player: ExoPlayer? = null
     private var isHolding2x = false
@@ -73,6 +87,23 @@ class PlayerActivity : AppCompatActivity() {
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val hideBadgeRunnable = Runnable { seekBadge.visibility = View.GONE }
+    private val sleepTickRunnable: Runnable = object : Runnable {
+        override fun run() {
+            val remainingMs = sleepDeadlineMs - System.currentTimeMillis()
+            if (sleepDeadlineMs <= 0L) return
+            if (remainingMs <= 0L) {
+                cancelSleepTimer()
+                cancelBgAudioNotification()
+                player?.pause()
+                savePosition()
+                showOverlayBadge(getString(R.string.player_sleep_paused))
+            } else {
+                val mins = ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+                btnSleep.text = "${mins}m"
+                uiHandler.postDelayed(this, 30_000L)
+            }
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,6 +125,9 @@ class PlayerActivity : AppCompatActivity() {
         playerTopBar = findViewById(R.id.playerTopBar)
         playerPlaylistRow = findViewById(R.id.playerPlaylistRow)
         playerTitle = findViewById(R.id.playerTitle)
+        btnQueue = findViewById(R.id.btnQueue)
+        btnSleep = findViewById(R.id.btnSleep)
+        btnBgAudio = findViewById(R.id.btnBgAudio)
         btnPrevVideo = findViewById(R.id.btnPrevVideo)
         btnNextVideo = findViewById(R.id.btnNextVideo)
         btnSpeed = findViewById(R.id.btnSpeed)
@@ -101,8 +135,14 @@ class PlayerActivity : AppCompatActivity() {
         speed2xBadge = findViewById(R.id.speed2xBadge)
         seekBadge = findViewById(R.id.seekBadge)
 
+        bgAudioEnabled = AppSettings.bgAudioEnabled(this)
+        updateBgAudioUi()
+
         playerTitle.text = title
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { handleBackAction() }
+        btnQueue.setOnClickListener { showQueueDialog() }
+        btnSleep.setOnClickListener { showSleepTimerDialog() }
+        btnBgAudio.setOnClickListener { toggleBgAudio() }
         btnPrevVideo.setOnClickListener { playPreviousVideoIfAvailable() }
         btnNextVideo.setOnClickListener { playNextVideoIfAvailable() }
         btnSpeed.setOnClickListener { showSpeedMenu() }
@@ -249,7 +289,13 @@ class PlayerActivity : AppCompatActivity() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     clearSavedPosition(currentFilePath)
-                    playNextVideoIfAvailable()
+                    if (sleepAtEndOfVideo) {
+                        cancelSleepTimer()
+                        cancelBgAudioNotification()
+                        showOverlayBadge(getString(R.string.player_sleep_paused))
+                    } else {
+                        playNextVideoIfAvailable()
+                    }
                 }
             }
         })
@@ -266,18 +312,19 @@ class PlayerActivity : AppCompatActivity() {
         playerTitle.text = file.nameWithoutExtension
 
         val parent = file.parentFile
-        val sortedMp4s = parent?.listFiles { f -> f.isFile && f.extension.equals("mp4", true) }
-            ?.sortedBy { it.name.lowercase() }
-            ?: emptyList()
+        val sortedMp4s = parent?.listFiles { f ->
+            f.isFile && !f.name.startsWith(".") && f.extension.equals("mp4", true)
+        }?.sortedBy { it.name.lowercase() } ?: emptyList()
+        siblingMp4Files = sortedMp4s
         val currentIdx = sortedMp4s.indexOfFirst { it.absolutePath == file.absolutePath }
         prevVideoFile = if (currentIdx > 0) sortedMp4s[currentIdx - 1] else null
         val siblings = sortedMp4s.map { it.name }
         val nextName = PlaylistParser.findNextVideoName(file.name, siblings)
         nextVideoFile = if (nextName != null && parent != null) File(parent, nextName) else null
+        btnQueue.visibility = if (sortedMp4s.size > 1) View.VISIBLE else View.GONE
         btnPrevVideo.visibility = if (prevVideoFile != null) View.VISIBLE else View.GONE
         btnNextVideo.visibility = if (nextVideoFile != null) View.VISIBLE else View.GONE
-        playerPlaylistRow.visibility =
-            if (prevVideoFile != null || nextVideoFile != null) View.VISIBLE else View.GONE
+        playerPlaylistRow.visibility = View.VISIBLE
 
         val exo = player ?: return
         exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
@@ -288,6 +335,9 @@ class PlayerActivity : AppCompatActivity() {
             showOverlayBadge(getString(R.string.player_resumed))
         }
         exo.playWhenReady = true
+        if (bgAudioEnabled && !hasWindowFocus()) {
+            showBgAudioNotification()
+        }
     }
 
     private fun playPreviousVideoIfAvailable() {
@@ -320,6 +370,114 @@ class PlayerActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.queue_action_cancel, null)
             .show()
+    }
+
+    private fun showQueueDialog() {
+        if (siblingMp4Files.isEmpty()) return
+        val labels = siblingMp4Files.mapIndexed { i, f -> "${i + 1}. ${f.nameWithoutExtension}" }.toTypedArray()
+        val currentIdx = siblingMp4Files.indexOfFirst { it.absolutePath == currentFilePath }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_queue_title)
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                val chosen = siblingMp4Files[which]
+                if (chosen.absolutePath != currentFilePath && chosen.exists()) {
+                    loadMedia(chosen)
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.queue_action_cancel, null)
+            .show()
+    }
+
+    private fun showSleepTimerDialog() {
+        val options = arrayOf(
+            getString(R.string.player_sleep_off),
+            getString(R.string.player_sleep_minutes, 15),
+            getString(R.string.player_sleep_minutes, 30),
+            getString(R.string.player_sleep_minutes, 45),
+            getString(R.string.player_sleep_minutes, 60),
+            getString(R.string.player_sleep_end_of_video)
+        )
+        val minutes = intArrayOf(0, 15, 30, 45, 60, -1)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_sleep_title)
+            .setItems(options) { _, which ->
+                when (val mins = minutes[which]) {
+                    0 -> cancelSleepTimer()
+                    -1 -> {
+                        uiHandler.removeCallbacks(sleepTickRunnable)
+                        sleepDeadlineMs = 0L
+                        sleepAtEndOfVideo = true
+                        btnSleep.text = getString(R.string.player_sleep_end_short)
+                        btnSleep.setBackgroundResource(R.drawable.bg_pill_selected)
+                    }
+                    else -> {
+                        sleepAtEndOfVideo = false
+                        sleepDeadlineMs = System.currentTimeMillis() + mins * 60_000L
+                        btnSleep.text = "${mins}m"
+                        btnSleep.setBackgroundResource(R.drawable.bg_pill_selected)
+                        uiHandler.removeCallbacks(sleepTickRunnable)
+                        uiHandler.postDelayed(sleepTickRunnable, 30_000L)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.queue_action_cancel, null)
+            .show()
+    }
+
+    private fun cancelSleepTimer() {
+        uiHandler.removeCallbacks(sleepTickRunnable)
+        sleepDeadlineMs = 0L
+        sleepAtEndOfVideo = false
+        btnSleep.setText(R.string.player_sleep)
+        btnSleep.setBackgroundResource(R.drawable.bg_player_chip)
+    }
+
+    private fun toggleBgAudio() {
+        bgAudioEnabled = !bgAudioEnabled
+        AppSettings.setBgAudioEnabled(this, bgAudioEnabled)
+        updateBgAudioUi()
+        showOverlayBadge(
+            getString(if (bgAudioEnabled) R.string.player_bg_audio_on else R.string.player_bg_audio_off)
+        )
+    }
+
+    private fun updateBgAudioUi() {
+        btnBgAudio.setBackgroundResource(
+            if (bgAudioEnabled) R.drawable.bg_pill_selected else R.drawable.bg_player_chip
+        )
+    }
+
+    private fun showBgAudioNotification() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                BG_AUDIO_CHANNEL_ID,
+                getString(R.string.player_bg_notif_title),
+                NotificationManager.IMPORTANCE_LOW
+            )
+            manager.createNotificationChannel(channel)
+        }
+        val returnIntent = Intent(this, PlayerActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_FILE_PATH, currentFilePath)
+            putExtra(EXTRA_TITLE, playerTitle.text?.toString().orEmpty())
+        }
+        val pending = PendingIntent.getActivity(
+            this, 2002, returnIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(this, BG_AUDIO_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(playerTitle.text?.toString().orEmpty().ifBlank { getString(R.string.player_bg_notif_title) })
+            .setContentText(getString(R.string.player_bg_notif_text))
+            .setOngoing(true)
+            .setContentIntent(pending)
+            .build()
+        runCatching { manager.notify(BG_AUDIO_NOTIF_ID, notif) }
+    }
+
+    private fun cancelBgAudioNotification() {
+        getSystemService(NotificationManager::class.java)?.cancel(BG_AUDIO_NOTIF_ID)
     }
 
     private fun handleBackAction() {
@@ -411,6 +569,11 @@ class PlayerActivity : AppCompatActivity() {
         playerView.useController = !isInPictureInPictureMode
     }
 
+    override fun onStart() {
+        super.onStart()
+        cancelBgAudioNotification()
+    }
+
     override fun onPause() {
         super.onPause()
         savePosition()
@@ -418,13 +581,23 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (isFinishing) {
+            player?.pause()
+            return
+        }
         // Keep playing inside the floating PiP window instead of pausing it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode) return
+        // Keep audio playing in background when user enabled BG Audio mode.
+        if (bgAudioEnabled && player?.isPlaying == true) {
+            showBgAudioNotification()
+            return
+        }
         player?.pause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        cancelBgAudioNotification()
         uiHandler.removeCallbacksAndMessages(null)
         player?.release()
         player = null

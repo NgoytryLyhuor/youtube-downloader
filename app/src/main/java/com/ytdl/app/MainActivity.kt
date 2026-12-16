@@ -72,6 +72,10 @@ class MainActivity : AppCompatActivity() {
     // Download tab views
     private lateinit var urlInput: EditText
     private lateinit var urlBatchSummary: TextView
+    private lateinit var clipboardChipRow: LinearLayout
+    private lateinit var clipboardChipText: TextView
+    private lateinit var clipboardPasteAnalyzeBtn: Button
+    private lateinit var clipboardDismissBtn: Button
     private lateinit var pasteButton: Button
     private lateinit var fetchButton: Button
     private lateinit var updateButton: Button
@@ -115,6 +119,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exportLogButton: Button
     private lateinit var viewLogButton: Button
     private lateinit var clearHistoryButton: Button
+    private lateinit var storageSummaryText: TextView
+    private lateinit var storageUsageBar: ProgressBar
+    private lateinit var cleanTempButton: Button
+    private lateinit var engineVersionText: TextView
+    private lateinit var aboutVersionText: TextView
+    private lateinit var whatsNewButton: Button
 
     private lateinit var adapter: PlaylistAdapter
     private lateinit var libraryAdapter: LibraryAdapter
@@ -124,12 +134,17 @@ class MainActivity : AppCompatActivity() {
     private var currentLibraryFiles: List<File> = emptyList()
     companion object {
         private const val KEY_SELECTED_TAB = "selected_tab"
+        private const val KEY_DISMISSED_CLIPBOARD = "dismissed_clipboard"
     }
 
     private var currentTabId: Int = R.id.nav_download
     private var currentLibFilter: Int = 0 // 0=All, 1=Videos, 2=Folders
     private var currentLibSort: Int = 0   // 0=Newest, 1=Oldest, 2=Name, 3=Size
     private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
+    private var lastDismissedClipboardUrl: String? = null
+    private var pendingClipboardUrl: String? = null
+    private var lastStorageSummary: StorageSummary = StorageSummary()
+    private var engineVersionRefreshedThisSession: Boolean = false
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -261,6 +276,10 @@ class MainActivity : AppCompatActivity() {
         // Download tab bindings
         urlInput = findViewById(R.id.urlInput)
         urlBatchSummary = findViewById(R.id.urlBatchSummary)
+        clipboardChipRow = findViewById(R.id.clipboardChipRow)
+        clipboardChipText = findViewById(R.id.clipboardChipText)
+        clipboardPasteAnalyzeBtn = findViewById(R.id.clipboardPasteAnalyzeBtn)
+        clipboardDismissBtn = findViewById(R.id.clipboardDismissBtn)
         pasteButton = findViewById(R.id.pasteButton)
         fetchButton = findViewById(R.id.fetchButton)
         updateButton = findViewById(R.id.updateButton)
@@ -320,6 +339,12 @@ class MainActivity : AppCompatActivity() {
         exportLogButton = findViewById(R.id.exportLogButton)
         viewLogButton = findViewById(R.id.viewLogButton)
         clearHistoryButton = findViewById(R.id.clearHistoryButton)
+        storageSummaryText = findViewById(R.id.storageSummaryText)
+        storageUsageBar = findViewById(R.id.storageUsageBar)
+        cleanTempButton = findViewById(R.id.cleanTempButton)
+        engineVersionText = findViewById(R.id.engineVersionText)
+        aboutVersionText = findViewById(R.id.aboutVersionText)
+        whatsNewButton = findViewById(R.id.whatsNewButton)
 
         adapter = PlaylistAdapter(
             onSelectionChanged = { selectedCount ->
@@ -359,6 +384,23 @@ class MainActivity : AppCompatActivity() {
                 updateBatchSummary(s?.toString().orEmpty())
             }
         })
+
+        clipboardPasteAnalyzeBtn.setOnClickListener {
+            val url = pendingClipboardUrl ?: return@setOnClickListener
+            urlInput.setText(url)
+            urlInput.setSelection(url.length)
+            clipboardChipRow.visibility = View.GONE
+            if (DownloadStateHolder.state.value.isRunning) {
+                Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
+            } else {
+                inspectUrl()
+            }
+        }
+        clipboardDismissBtn.setOnClickListener {
+            lastDismissedClipboardUrl = pendingClipboardUrl
+            pendingClipboardUrl = null
+            clipboardChipRow.visibility = View.GONE
+        }
 
         pasteButton.setOnClickListener { pasteFromClipboard() }
         fetchButton.setOnClickListener { inspectUrl() }
@@ -419,6 +461,8 @@ class MainActivity : AppCompatActivity() {
                     libraryTab.visibility = View.GONE
                     queueTab.visibility = View.GONE
                     settingsTab.visibility = View.VISIBLE
+                    refreshStorageSummary()
+                    refreshEngineVersion(force = false)
                     true
                 }
                 else -> false
@@ -427,6 +471,7 @@ class MainActivity : AppCompatActivity() {
 
         observeDownloadState()
         currentTabId = savedInstanceState?.getInt(KEY_SELECTED_TAB, R.id.nav_download) ?: R.id.nav_download
+        lastDismissedClipboardUrl = savedInstanceState?.getString(KEY_DISMISSED_CLIPBOARD)
         if (bottomNav.selectedItemId != currentTabId) {
             bottomNav.selectedItemId = currentTabId
         }
@@ -434,12 +479,46 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             handleSharedLink(intent)
+            val isShareLaunch = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_VIEW
+            if (!isShareLaunch) {
+                maybeShowWhatsNew()
+            }
         }
+        refreshEngineVersion(force = false)
+        if (currentTabId == R.id.nav_settings) {
+            refreshStorageSummary()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && currentTabId == R.id.nav_download) {
+            checkClipboardForLink()
+        }
+    }
+
+    private fun checkClipboardForLink() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val clipText = runCatching {
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+        }.getOrNull()
+        val url = YouTubeUrl.extractFirst(clipText)
+        val currentInput = urlInput.text?.toString().orEmpty()
+        if (url == null || url == lastDismissedClipboardUrl || currentInput.contains(url)) {
+            pendingClipboardUrl = null
+            clipboardChipRow.visibility = View.GONE
+            return
+        }
+        pendingClipboardUrl = url
+        val platform = YouTubeUrl.platformLabel(url).ifEmpty { "Video" }
+        clipboardChipText.text = getString(R.string.clipboard_detected_format, platform)
+        clipboardChipRow.visibility = View.VISIBLE
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_SELECTED_TAB, currentTabId)
+        outState.putString(KEY_DISMISSED_CLIPBOARD, lastDismissedClipboardUrl)
     }
 
     private fun syncTabVisibility(itemId: Int) {
@@ -548,6 +627,136 @@ class MainActivity : AppCompatActivity() {
         exportLogButton.setOnClickListener { exportDownloadLog() }
         viewLogButton.setOnClickListener { showDownloadLog() }
         clearHistoryButton.setOnClickListener { confirmClearHistory() }
+        cleanTempButton.setOnClickListener { confirmCleanTempFiles() }
+        whatsNewButton.setOnClickListener { showWhatsNewDialog() }
+
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
+        }.getOrDefault("1.0")
+        aboutVersionText.text = getString(R.string.settings_about_version, versionName, Build.VERSION.RELEASE)
+    }
+
+    private fun refreshStorageSummary() {
+        uiScope.launch {
+            val summary = withContext(Dispatchers.IO) {
+                StorageInspector.scan(getBaseDownloadDir(), includeFreeSpace = true)
+            }
+            lastStorageSummary = summary
+            val used = PlaylistParser.formatFileSize(summary.downloadBytes)
+            val temp = PlaylistParser.formatFileSize(summary.staleBytes)
+            val free = PlaylistParser.formatFileSize(summary.freeBytes)
+            storageSummaryText.text = getString(
+                R.string.settings_storage_summary,
+                used,
+                summary.videoCount,
+                temp,
+                free
+            )
+            val total = (summary.downloadBytes + summary.staleBytes + summary.freeBytes).coerceAtLeast(1L)
+            val pct = (((summary.downloadBytes + summary.staleBytes) * 100L) / total).toInt().coerceIn(0, 100)
+            storageUsageBar.progress = pct
+
+            val canClean = summary.staleCount > 0 && !DownloadStateHolder.state.value.isRunning
+            cleanTempButton.isEnabled = canClean
+            cleanTempButton.alpha = if (canClean) 1f else 0.45f
+        }
+    }
+
+    private fun confirmCleanTempFiles() {
+        if (DownloadStateHolder.state.value.isRunning) {
+            Toast.makeText(this, getString(R.string.settings_clean_temp_busy), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val summary = lastStorageSummary
+        if (summary.staleCount <= 0) return
+        val tempText = PlaylistParser.formatFileSize(summary.staleBytes)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_clean_temp_confirm_title)
+            .setMessage(getString(R.string.settings_clean_temp_confirm_msg, summary.staleCount, tempText))
+            .setPositiveButton(R.string.settings_clean_temp) { _, _ ->
+                if (DownloadStateHolder.state.value.isRunning) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.settings_clean_temp_busy),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@setPositiveButton
+                }
+                uiScope.launch {
+                    val (removed, freed) = withContext(Dispatchers.IO) {
+                        StorageInspector.cleanStaleArtifacts(getBaseDownloadDir())
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(
+                            R.string.settings_clean_temp_done,
+                            removed,
+                            PlaylistParser.formatFileSize(freed)
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshStorageSummary()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun refreshEngineVersion(force: Boolean) {
+        val cached = AppSettings.cachedEngineVersion(this)
+        if (cached != null) {
+            applyEngineVersionUi(cached)
+        }
+        if (!force && engineVersionRefreshedThisSession && cached != null) {
+            return
+        }
+        engineVersionRefreshedThisSession = true
+        uiScope.launch {
+            val version = withContext(Dispatchers.IO) {
+                runCatching { YoutubeDL.getInstance().version(this@MainActivity) }.getOrNull()
+            }
+            if (!version.isNullOrBlank()) {
+                AppSettings.setCachedEngineVersion(this@MainActivity, version)
+                applyEngineVersionUi(version)
+            }
+        }
+    }
+
+    private fun applyEngineVersionUi(version: String) {
+        val outdated = EngineVersionHelper.isOutdated(version)
+        val status = getString(
+            if (outdated) R.string.settings_engine_outdated else R.string.settings_engine_up_to_date
+        )
+        engineVersionText.text = "${getString(R.string.settings_engine_label, version)} · $status"
+        engineVersionText.setTextColor(
+            getColor(if (outdated) R.color.flow_accent_warm else R.color.flow_text_muted)
+        )
+        updateButton.text = getString(
+            if (outdated) R.string.update_engine_badge else R.string.update_engine
+        )
+    }
+
+    private fun currentVersionCode(): Int = runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode.toInt()
+        else @Suppress("DEPRECATION") info.versionCode
+    }.getOrDefault(1)
+
+    private fun maybeShowWhatsNew() {
+        val code = currentVersionCode()
+        val lastSeen = AppSettings.lastSeenVersionCode(this)
+        if (lastSeen in 1 until code) {
+            showWhatsNewDialog()
+        }
+        AppSettings.setLastSeenVersionCode(this, code)
+    }
+
+    private fun showWhatsNewDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.whats_new_title)
+            .setMessage(R.string.whats_new_body)
+            .setPositiveButton(R.string.whats_new_close, null)
+            .show()
     }
 
     private fun observeDownloadState() {
@@ -938,6 +1147,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             urlInput.setText(clipText)
             urlInput.setSelection(clipText.length)
+            pendingClipboardUrl = null
+            clipboardChipRow.visibility = View.GONE
         }
     }
 
@@ -1284,9 +1495,14 @@ class MainActivity : AppCompatActivity() {
             try {
                 val status = YoutubeDL.getInstance().updateYoutubeDL(this@MainActivity)
                 DownloadLog.log("UPDATE yt-dlp status=$status")
-                DownloadLog.log("UPDATE yt-dlp version=${runCatching { YoutubeDL.getInstance().version(this@MainActivity) }.getOrNull()}")
+                val updatedVer = runCatching { YoutubeDL.getInstance().version(this@MainActivity) }.getOrNull()
+                if (!updatedVer.isNullOrBlank()) {
+                    AppSettings.setCachedEngineVersion(this@MainActivity, updatedVer)
+                }
+                DownloadLog.log("UPDATE yt-dlp version=$updatedVer")
                 withContext(Dispatchers.Main) {
-                    setBusy(false, "yt-dlp update status: $status")
+                    if (!updatedVer.isNullOrBlank()) applyEngineVersionUi(updatedVer)
+                    setBusy(false, getString(R.string.ytdlp_update_status, status.toString()))
                 }
             } catch (e: Exception) {
                 DownloadLog.logError("UPDATE failed", e.message ?: "update failed", e)

@@ -84,51 +84,105 @@
                 app:tint="#FFFFFF" />
         </LinearLayout>
 
-        <!-- Secondary Playlist Navigation Row (only shown when Prev or Next exists) -->
-        <LinearLayout
-            android:id="@+id/playerPlaylistRow"
+        <!-- Secondary Controls Row (Queue, Sleep Timer, BG Audio, Prev/Next) -->
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:gravity="end|center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="4dp"
-            android:visibility="gone">
+            android:scrollbars="none">
 
-            <Button
-                android:id="@+id/btnPrevVideo"
+            <LinearLayout
+                android:id="@+id/playerPlaylistRow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_player_chip"
-                android:minWidth="64dp"
-                android:minHeight="@dimen/btn_inline_min_height"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="5dp"
-                android:text="@string/player_prev"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="@dimen/text_meta"
-                android:visibility="gone"
-                app:backgroundTint="@null" />
+                android:gravity="end|center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp">
 
-            <Button
-                android:id="@+id/btnNextVideo"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_xs"
-                android:background="@drawable/bg_pill_selected"
-                android:minWidth="64dp"
-                android:minHeight="@dimen/btn_inline_min_height"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="5dp"
-                android:text="@string/player_next"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="@dimen/text_meta"
-                android:textStyle="bold"
-                android:visibility="gone"
-                app:backgroundTint="@null" />
-        </LinearLayout>
+                <Button
+                    android:id="@+id/btnQueue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_player_chip"
+                    android:minWidth="56dp"
+                    android:minHeight="32dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/player_queue"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_meta"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnSleep"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:minWidth="56dp"
+                    android:minHeight="32dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/player_sleep"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_meta"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnBgAudio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:minWidth="56dp"
+                    android:minHeight="32dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/player_bg_audio"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_meta"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnPrevVideo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:minWidth="56dp"
+                    android:minHeight="32dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/player_prev"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_meta"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnNextVideo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_selected"
+                    android:minWidth="56dp"
+                    android:minHeight="32dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/player_next"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_meta"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+        </HorizontalScrollView>
     </LinearLayout>
 
     <!-- 2x Speed Hold Badge (positioned cleanly below top bar) -->

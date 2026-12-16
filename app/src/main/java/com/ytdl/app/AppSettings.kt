@@ -17,6 +17,9 @@ object AppSettings {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_CACHED_ENGINE_VERSION = "cached_engine_version"
+    private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+    private const val KEY_BG_AUDIO_ENABLED = "bg_audio_enabled"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -80,5 +83,26 @@ object AppSettings {
 
     fun setOnboardingCompleted(context: Context, completed: Boolean) {
         prefs(context).edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+    }
+
+    fun cachedEngineVersion(context: Context): String? =
+        prefs(context).getString(KEY_CACHED_ENGINE_VERSION, null)?.takeIf { it.isNotBlank() }
+
+    fun setCachedEngineVersion(context: Context, version: String) {
+        prefs(context).edit().putString(KEY_CACHED_ENGINE_VERSION, version).apply()
+    }
+
+    fun lastSeenVersionCode(context: Context): Int =
+        prefs(context).getInt(KEY_LAST_SEEN_VERSION_CODE, 0)
+
+    fun setLastSeenVersionCode(context: Context, code: Int) {
+        prefs(context).edit().putInt(KEY_LAST_SEEN_VERSION_CODE, code).apply()
+    }
+
+    fun bgAudioEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BG_AUDIO_ENABLED, false)
+
+    fun setBgAudioEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BG_AUDIO_ENABLED, enabled).apply()
     }
 }
