@@ -367,6 +367,19 @@
                         android:text="@string/download_mp4"
                         android:visibility="gone"
                         app:backgroundTint="@null" />
+
+                    <Button
+                        android:id="@+id/scheduleButton"
+                        style="@style/Widget.FlowSave.Button.Pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="@string/schedule_action"
+                        android:minHeight="@dimen/btn_primary_min_height"
+                        android:paddingHorizontal="@dimen/space_sm"
+                        android:text="@string/schedule_action"
+                        android:visibility="gone"
+                        app:backgroundTint="@null" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -600,11 +613,21 @@
                     </LinearLayout>
 
                     <Button
-                        android:id="@+id/queueClearFinishedButton"
+                        android:id="@+id/queueHistoryButton"
                         style="@style/Widget.FlowSave.Button.Pill"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="@dimen/space_xs"
+                        android:paddingHorizontal="@dimen/space_sm"
+                        android:text="@string/queue_history_btn"
+                        app:backgroundTint="@null" />
+
+                    <Button
+                        android:id="@+id/queueClearFinishedButton"
+                        style="@style/Widget.FlowSave.Button.Pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
                         android:text="@string/queue_clear_finished"
                         android:textColor="@color/flow_text_muted"
                         android:visibility="gone"
@@ -1012,6 +1035,85 @@
                                 android:layout_marginStart="@dimen/space_sm"
                                 android:contentDescription="@string/settings_battery"
                                 android:minHeight="48dp" />
+                        </LinearLayout>
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/flow_divider" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingTop="@dimen/space_sm">
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_folder_title" />
+
+                            <TextView
+                                android:id="@+id/folderPathText"
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="middle"
+                                android:maxLines="2"
+                                android:text="@string/settings_folder_desc" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:orientation="horizontal">
+
+                                <Button
+                                    android:id="@+id/folderFlatBtn"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:paddingHorizontal="6dp"
+                                    android:text="@string/settings_folder_flat"
+                                    android:textSize="@dimen/text_meta"
+                                    app:backgroundTint="@null" />
+
+                                <Button
+                                    android:id="@+id/folderPlatformBtn"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:paddingHorizontal="6dp"
+                                    android:text="@string/settings_folder_platform"
+                                    android:textSize="@dimen/text_meta"
+                                    app:backgroundTint="@null" />
+
+                                <Button
+                                    android:id="@+id/folderCustomBtn"
+                                    style="@style/Widget.FlowSave.Button.Pill"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:paddingHorizontal="6dp"
+                                    android:text="@string/settings_folder_custom"
+                                    android:textSize="@dimen/text_meta"
+                                    app:backgroundTint="@null" />
+                            </LinearLayout>
+
+                            <Button
+                                android:id="@+id/chooseFolderButton"
+                                style="@style/Widget.FlowSave.Button.Pill"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="@string/settings_folder_choose"
+                                android:visibility="gone"
+                                app:backgroundTint="@null" />
                         </LinearLayout>
                     </LinearLayout>
 

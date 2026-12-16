@@ -20,6 +20,9 @@ object AppSettings {
     private const val KEY_CACHED_ENGINE_VERSION = "cached_engine_version"
     private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
     private const val KEY_BG_AUDIO_ENABLED = "bg_audio_enabled"
+    private const val KEY_FOLDER_MODE = "folder_mode"
+    private const val KEY_CUSTOM_SUBFOLDER = "custom_subfolder"
+    private const val KEY_CUSTOM_FOLDER_PATH = "custom_folder_path"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -27,6 +30,10 @@ object AppSettings {
 
     const val LANG_EN = "en"
     const val LANG_KM = "km"
+
+    const val FOLDER_MODE_FLAT = "flat"
+    const val FOLDER_MODE_PLATFORM = "platform"
+    const val FOLDER_MODE_CUSTOM = "custom"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -104,5 +111,26 @@ object AppSettings {
 
     fun setBgAudioEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_BG_AUDIO_ENABLED, enabled).apply()
+    }
+
+    fun folderMode(context: Context): String =
+        prefs(context).getString(KEY_FOLDER_MODE, FOLDER_MODE_FLAT) ?: FOLDER_MODE_FLAT
+
+    fun setFolderMode(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_FOLDER_MODE, mode).apply()
+    }
+
+    fun customSubfolder(context: Context): String =
+        prefs(context).getString(KEY_CUSTOM_SUBFOLDER, "") ?: ""
+
+    fun setCustomSubfolder(context: Context, name: String) {
+        prefs(context).edit().putString(KEY_CUSTOM_SUBFOLDER, name).apply()
+    }
+
+    fun customFolderPath(context: Context): String =
+        prefs(context).getString(KEY_CUSTOM_FOLDER_PATH, "") ?: ""
+
+    fun setCustomFolderPath(context: Context, path: String) {
+        prefs(context).edit().putString(KEY_CUSTOM_FOLDER_PATH, path).apply()
     }
 }

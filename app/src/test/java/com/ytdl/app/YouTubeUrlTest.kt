@@ -65,6 +65,11 @@ class YouTubeUrlTest {
         assertEquals("Facebook", YouTubeUrl.platformLabel("https://m.facebook.com/video.php?v=12345"))
         assertEquals("Facebook", YouTubeUrl.platformLabel("https://web.facebook.com/reel/12345"))
         assertEquals("Facebook", YouTubeUrl.platformLabel("https://fb.watch/abc123/"))
+        assertEquals("TikTok", YouTubeUrl.platformLabel("https://www.tiktok.com/@demo/video/123456"))
+        assertEquals("TikTok", YouTubeUrl.platformLabel("https://vm.tiktok.com/ZMabc123/"))
+        assertEquals("Instagram", YouTubeUrl.platformLabel("https://www.instagram.com/reel/abc123/"))
+        assertEquals("X", YouTubeUrl.platformLabel("https://x.com/demo/status/123456"))
+        assertEquals("X", YouTubeUrl.platformLabel("https://twitter.com/demo/status/123456"))
         assertEquals("", YouTubeUrl.platformLabel("https://vimeo.com/12345"))
         assertEquals("", YouTubeUrl.platformLabel(null))
     }

@@ -673,7 +673,20 @@ class DownloadService : Service() {
                             thumbnailUrl = item.thumbnailUrl
                         )
                         when (finalStatus) {
-                            ItemStatus.DONE -> DownloadLog.log("DONE  [${item.index}/$total] ${item.title}")
+                            ItemStatus.DONE -> {
+                                DownloadLog.log("DONE  [${item.index}/$total] ${item.title}")
+                                DownloadHistoryStore.record(
+                                    this@DownloadService,
+                                    HistoryEntry(
+                                        url = item.url,
+                                        title = item.title,
+                                        platform = YouTubeUrl.platformLabel(item.url),
+                                        targetPath = targetDir.absolutePath,
+                                        thumbnailUrl = item.thumbnailUrl,
+                                        quality = quality
+                                    )
+                                )
+                            }
                             ItemStatus.SKIPPED -> DownloadLog.log("CANCEL[${item.index}/$total] ${item.title}")
                             else -> {
                                 DownloadLog.log("FAIL  [${item.index}/$total] ${item.title} :: ${result.error}")

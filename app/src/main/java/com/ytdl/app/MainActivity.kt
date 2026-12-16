@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var queueResumeButton: Button
     private lateinit var queueCancelButton: Button
     private lateinit var queueRetryButton: Button
+    private lateinit var queueHistoryButton: Button
     private lateinit var queueClearFinishedButton: Button
     private lateinit var queueAdapter: QueueAdapter
     private lateinit var bottomNav: BottomNavigationView
@@ -88,6 +89,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var qualityRow: LinearLayout
     private lateinit var qualityBtn: Button
     private lateinit var downloadButton: Button
+    private lateinit var scheduleButton: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
 
@@ -125,6 +127,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var engineVersionText: TextView
     private lateinit var aboutVersionText: TextView
     private lateinit var whatsNewButton: Button
+    private lateinit var folderFlatBtn: Button
+    private lateinit var folderPlatformBtn: Button
+    private lateinit var folderCustomBtn: Button
+    private lateinit var folderPathText: TextView
+    private lateinit var chooseFolderButton: Button
 
     private lateinit var adapter: PlaylistAdapter
     private lateinit var libraryAdapter: LibraryAdapter
@@ -152,6 +159,29 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartIntentSenderForResult()
     ) { _ ->
         loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+    }
+
+    private val folderPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        val docId = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+        val relPath = DownloadFolderHelper.primaryTreeSubpath(docId)
+        if (relPath == null) {
+            Toast.makeText(this, getString(R.string.settings_folder_unsupported), Toast.LENGTH_LONG).show()
+            return@registerForActivityResult
+        }
+        val resolved = File(Environment.getExternalStorageDirectory(), relPath)
+        AppSettings.setCustomFolderPath(this, resolved.absolutePath)
+        AppSettings.setFolderMode(this, AppSettings.FOLDER_MODE_CUSTOM)
+        refreshFolderSettingsUi()
+        Toast.makeText(this, getString(R.string.settings_folder_updated, resolved.absolutePath), Toast.LENGTH_SHORT).show()
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -214,12 +244,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun targetDirFor(result: InspectResult): File {
-        val baseDir = getBaseDownloadDir()
-        return if (result.isPlaylist) {
-            File(baseDir, PlaylistParser.sanitizeFilename(result.title))
-        } else {
-            baseDir
-        }
+        val sampleUrl = result.items.firstOrNull()?.url
+        return DownloadFolderHelper.resolveTargetDir(
+            defaultBaseDir = getBaseDownloadDir(),
+            isPlaylist = result.isPlaylist,
+            playlistTitle = result.title,
+            sampleUrl = sampleUrl,
+            mode = AppSettings.folderMode(this),
+            customFolderPath = AppSettings.customFolderPath(this),
+            customSubfolder = AppSettings.customSubfolder(this)
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -251,6 +285,7 @@ class MainActivity : AppCompatActivity() {
         queueResumeButton = findViewById(R.id.queueResumeButton)
         queueCancelButton = findViewById(R.id.queueCancelButton)
         queueRetryButton = findViewById(R.id.queueRetryButton)
+        queueHistoryButton = findViewById(R.id.queueHistoryButton)
         queueClearFinishedButton = findViewById(R.id.queueClearFinishedButton)
         bottomNav = findViewById(R.id.bottomNav)
 
@@ -292,6 +327,7 @@ class MainActivity : AppCompatActivity() {
         qualityRow = findViewById(R.id.qualityRow)
         qualityBtn = findViewById(R.id.qualityBtn)
         downloadButton = findViewById(R.id.downloadButton)
+        scheduleButton = findViewById(R.id.scheduleButton)
         qualityBtn.text = getString(R.string.quality_btn_format, selectedQuality)
         qualityBtn.setOnClickListener { showQualityDialog() }
         progressBar = findViewById(R.id.progressBar)
@@ -345,10 +381,16 @@ class MainActivity : AppCompatActivity() {
         engineVersionText = findViewById(R.id.engineVersionText)
         aboutVersionText = findViewById(R.id.aboutVersionText)
         whatsNewButton = findViewById(R.id.whatsNewButton)
+        folderFlatBtn = findViewById(R.id.folderFlatBtn)
+        folderPlatformBtn = findViewById(R.id.folderPlatformBtn)
+        folderCustomBtn = findViewById(R.id.folderCustomBtn)
+        folderPathText = findViewById(R.id.folderPathText)
+        chooseFolderButton = findViewById(R.id.chooseFolderButton)
 
         adapter = PlaylistAdapter(
             onSelectionChanged = { selectedCount ->
                 downloadButton.isEnabled = selectedCount > 0
+                scheduleButton.isEnabled = selectedCount > 0
                 downloadButton.text = if (selectedCount > 0) {
                     getString(R.string.download_count_videos, selectedCount)
                 } else {
@@ -408,6 +450,7 @@ class MainActivity : AppCompatActivity() {
         selectAllButton.setOnClickListener { adapter.selectAll(true) }
         clearAllButton.setOnClickListener { adapter.selectAll(false) }
         downloadButton.setOnClickListener { checkPermissionAndDownload() }
+        scheduleButton.setOnClickListener { showScheduleDialog() }
         queueAdapter = QueueAdapter(
             onPause = { index -> sendQueueItemAction(DownloadService.ACTION_PAUSE_ITEM, index) },
             onResume = { index -> sendQueueItemAction(DownloadService.ACTION_RESUME_ITEM, index) },
@@ -423,6 +466,7 @@ class MainActivity : AppCompatActivity() {
         queueResumeButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_RESUME) }
         queueCancelButton.setOnClickListener { confirmCancelAll() }
         queueRetryButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_RETRY_ALL) }
+        queueHistoryButton.setOnClickListener { showHistoryDialog() }
         queueClearFinishedButton.setOnClickListener { sendQueueAction(DownloadService.ACTION_CLEAR_FINISHED) }
 
         libBackButton.setOnClickListener { loadLibraryDir(getBaseDownloadDir()) }
@@ -629,6 +673,26 @@ class MainActivity : AppCompatActivity() {
         clearHistoryButton.setOnClickListener { confirmClearHistory() }
         cleanTempButton.setOnClickListener { confirmCleanTempFiles() }
         whatsNewButton.setOnClickListener { showWhatsNewDialog() }
+
+        folderFlatBtn.setOnClickListener {
+            AppSettings.setFolderMode(this, AppSettings.FOLDER_MODE_FLAT)
+            refreshFolderSettingsUi()
+        }
+        folderPlatformBtn.setOnClickListener {
+            AppSettings.setFolderMode(this, AppSettings.FOLDER_MODE_PLATFORM)
+            refreshFolderSettingsUi()
+        }
+        folderCustomBtn.setOnClickListener {
+            AppSettings.setFolderMode(this, AppSettings.FOLDER_MODE_CUSTOM)
+            refreshFolderSettingsUi()
+            if (AppSettings.customFolderPath(this).isBlank()) {
+                folderPickerLauncher.launch(null)
+            }
+        }
+        chooseFolderButton.setOnClickListener {
+            folderPickerLauncher.launch(null)
+        }
+        refreshFolderSettingsUi()
 
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
@@ -1207,6 +1271,7 @@ class MainActivity : AppCompatActivity() {
         downloadEmptyContainer.visibility = View.VISIBLE
         qualityRow.visibility = View.GONE
         downloadButton.visibility = View.GONE
+        scheduleButton.visibility = View.GONE
 
         activeJob = uiScope.launch(Dispatchers.IO) {
             if (urls.size == 1) {
@@ -1237,6 +1302,7 @@ class MainActivity : AppCompatActivity() {
                         recyclerView.visibility = View.VISIBLE
                         qualityRow.visibility = View.VISIBLE
                         downloadButton.visibility = View.VISIBLE
+                        scheduleButton.visibility = View.VISIBLE
                         previewArchivedItems(result)
                         val invalidNote = if (batch.invalidLines.isNotEmpty()) {
                             " (${batch.invalidLines.size} unsupported line(s) skipped)"
@@ -1294,6 +1360,7 @@ class MainActivity : AppCompatActivity() {
                     recyclerView.visibility = View.VISIBLE
                     qualityRow.visibility = View.VISIBLE
                     downloadButton.visibility = View.VISIBLE
+                    scheduleButton.visibility = View.VISIBLE
                     previewArchivedItems(batchResult)
                     val notes = buildList {
                         add("${collected.size} video(s) ready")
@@ -1309,29 +1376,43 @@ class MainActivity : AppCompatActivity() {
     private fun friendlyInspectError(url: String, error: Exception): String {
         val host = runCatching { java.net.URI(url).host }.getOrNull()
         val detail = error.message.orEmpty().lowercase()
-        if (!YouTubeUrl.isFacebookHost(host)) {
+        val platform = YouTubeUrl.platformLabel(url)
+        if (YouTubeUrl.isFacebookHost(host)) {
             return when {
-                "private" in detail || "members-only" in detail || "sign in" in detail ->
-                    "This video is private or requires sign-in."
-                "not available" in detail || "geo" in detail || "country" in detail ->
-                    "This video is not available in your region."
-                "removed" in detail || "deleted" in detail || "unavailable" in detail ->
-                    "This video was deleted or is no longer available."
-                else -> "Could not read this link. Check the URL and try again."
+                "login" in detail || "private" in detail || "sign in" in detail ->
+                    "This Facebook video is private or requires login. Use a public video link."
+                "group" in detail -> "Group videos are not supported. Use a public Facebook video link."
+                "expired" in detail || "token" in detail -> "This Facebook link has expired. Copy a fresh public link."
+                "deleted" in detail || "not found" in detail || "404" in detail ->
+                    "This Facebook video was deleted or could not be found."
+                "country" in detail || "region" in detail || "geo" in detail ->
+                    "This Facebook video is restricted in your region."
+                "unsupported url" in detail ->
+                    "This Facebook link type is not supported. Use a public watch or video link."
+                else -> "Facebook could not provide this video. Make sure the post is public and try again."
+            }
+        }
+        if (YouTubeUrl.isTikTokHost(host) || YouTubeUrl.isInstagramHost(host) || YouTubeUrl.isXHost(host)) {
+            return when {
+                "login" in detail || "private" in detail || "sign in" in detail || "cookies" in detail ->
+                    "This $platform post is private or requires login. Use a public link."
+                "removed" in detail || "deleted" in detail || "not found" in detail || "404" in detail ->
+                    "This $platform video was deleted or could not be found."
+                "country" in detail || "region" in detail || "geo" in detail ->
+                    "This $platform video is restricted in your region."
+                "unsupported url" in detail ->
+                    "This $platform link type is not supported. Use a direct public video/reel link."
+                else -> "$platform could not provide this video. Make sure the post is public and try again."
             }
         }
         return when {
-            "login" in detail || "private" in detail || "sign in" in detail ->
-                "This Facebook video is private or requires login. Use a public video link."
-            "group" in detail -> "Group videos are not supported. Use a public Facebook video link."
-            "expired" in detail || "token" in detail -> "This Facebook link has expired. Copy a fresh public link."
-            "deleted" in detail || "not found" in detail || "404" in detail ->
-                "This Facebook video was deleted or could not be found."
-            "country" in detail || "region" in detail || "geo" in detail ->
-                "This Facebook video is restricted in your region."
-            "unsupported url" in detail ->
-                "This Facebook link type is not supported. Use a public watch or video link."
-            else -> "Facebook could not provide this video. Make sure the post is public and try again."
+            "private" in detail || "members-only" in detail || "sign in" in detail ->
+                "This video is private or requires sign-in."
+            "not available" in detail || "geo" in detail || "country" in detail ->
+                "This video is not available in your region."
+            "removed" in detail || "deleted" in detail || "unavailable" in detail ->
+                "This video was deleted or is no longer available."
+            else -> "Could not read this link. Check the URL and try again."
         }
     }
 
@@ -1517,8 +1598,137 @@ class MainActivity : AppCompatActivity() {
         fetchButton.isEnabled = !busy
         updateButton.isEnabled = !busy
         downloadButton.isEnabled = !busy && adapter.selectedItems().isNotEmpty()
+        scheduleButton.isEnabled = !busy && adapter.selectedItems().isNotEmpty()
         progressBar.visibility = if (busy) View.VISIBLE else View.GONE
         statusText.text = message
+    }
+
+    private fun refreshFolderSettingsUi() {
+        val mode = AppSettings.folderMode(this)
+        styleSegmentButton(folderFlatBtn, mode == AppSettings.FOLDER_MODE_FLAT)
+        styleSegmentButton(folderPlatformBtn, mode == AppSettings.FOLDER_MODE_PLATFORM)
+        styleSegmentButton(folderCustomBtn, mode == AppSettings.FOLDER_MODE_CUSTOM)
+        chooseFolderButton.visibility = if (mode == AppSettings.FOLDER_MODE_CUSTOM) View.VISIBLE else View.GONE
+
+        val base = getBaseDownloadDir().absolutePath
+        folderPathText.text = when (mode) {
+            AppSettings.FOLDER_MODE_PLATFORM -> "$base/{YouTube|Facebook|TikTok|Instagram|X}"
+            AppSettings.FOLDER_MODE_CUSTOM -> {
+                val custom = AppSettings.customFolderPath(this)
+                if (custom.isNotBlank()) custom else getString(R.string.settings_folder_desc)
+            }
+            else -> base
+        }
+    }
+
+    private fun showScheduleDialog() {
+        val result = currentResult ?: return
+        val selected = adapter.selectedItems()
+        if (selected.isEmpty()) return
+
+        val options = arrayOf(
+            getString(R.string.schedule_in_30m),
+            getString(R.string.schedule_in_1h),
+            getString(R.string.schedule_in_3h),
+            getString(R.string.schedule_in_6h),
+            getString(R.string.schedule_on_wifi)
+        )
+        val delays = longArrayOf(30L, 60L, 180L, 360L, 0L)
+
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8 * density).toInt(), pad, 0)
+        }
+        val wifiCheck = android.widget.CheckBox(this).apply {
+            text = getString(R.string.schedule_wifi_only)
+            isChecked = AppSettings.wifiOnly(this@MainActivity)
+        }
+        val chargingCheck = android.widget.CheckBox(this).apply {
+            text = getString(R.string.schedule_charging)
+            isChecked = false
+        }
+        container.addView(wifiCheck)
+        container.addView(chargingCheck)
+
+        var chosenIdx = 0
+        val pendingCount = ScheduledDownloadWorker.pendingCount(this)
+        val builder = AlertDialog.Builder(this)
+            .setTitle(R.string.schedule_title)
+            .setSingleChoiceItems(options, 0) { _, which -> chosenIdx = which }
+            .setView(container)
+            .setPositiveButton(R.string.schedule_action) { _, _ ->
+                val targetDir = targetDirFor(result).apply { mkdirs() }
+                val taskItems = selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) }
+                val forceWifi = chosenIdx == 4 || wifiCheck.isChecked
+                ScheduledDownloadWorker.enqueue(
+                    context = this,
+                    items = taskItems,
+                    targetDir = targetDir,
+                    isPlaylist = result.isPlaylist,
+                    quality = selectedQuality,
+                    delayMinutes = delays[chosenIdx],
+                    wifiOnly = forceWifi,
+                    requiresCharging = chargingCheck.isChecked,
+                    label = result.title
+                )
+                Toast.makeText(this, getString(R.string.schedule_saved, taskItems.size), Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+        if (pendingCount > 0) {
+            builder.setNeutralButton(getString(R.string.schedule_cancel_all, pendingCount)) { _, _ ->
+                ScheduledDownloadWorker.cancelAll(this)
+                Toast.makeText(this, getString(R.string.schedule_cancelled), Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.show()
+    }
+
+    private fun showHistoryDialog() {
+        val entries = DownloadHistoryStore.load(this)
+        if (entries.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.queue_history_title)
+                .setMessage(R.string.queue_history_empty)
+                .setPositiveButton(R.string.close, null)
+                .show()
+            return
+        }
+        val labels = entries.map { entry ->
+            val plat = if (entry.platform.isNotBlank()) "${entry.platform} · " else ""
+            val title = entry.title.ifBlank { entry.url }
+            "$plat$title (${entry.quality})"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.queue_history_title)
+            .setItems(labels) { _, which ->
+                val entry = entries[which]
+                AlertDialog.Builder(this)
+                    .setTitle(entry.title.ifBlank { entry.platform.ifBlank { "Video" } })
+                    .setMessage(entry.url)
+                    .setPositiveButton(R.string.queue_history_open_lib) { _, _ ->
+                        val dir = File(entry.targetPath).takeIf { it.isDirectory } ?: getBaseDownloadDir()
+                        currentLibraryDir = dir
+                        bottomNav.selectedItemId = R.id.nav_library
+                        loadLibraryDir(dir)
+                    }
+                    .setNeutralButton(R.string.queue_history_redownload) { _, _ ->
+                        val dir = File(entry.targetPath).takeIf { it.exists() || it.mkdirs() } ?: getBaseDownloadDir()
+                        val item = DownloadTaskItem(1, entry.title.ifBlank { "Video" }, entry.url, entry.thumbnailUrl)
+                        DownloadService.start(this, arrayListOf(item), dir, false, entry.quality)
+                        Toast.makeText(this, "Queued: ${item.title}", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(R.string.close, null)
+                    .show()
+            }
+            .setNeutralButton(R.string.queue_history_clear) { _, _ ->
+                DownloadHistoryStore.clear(this)
+                Toast.makeText(this, R.string.queue_history_empty, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
     }
 
     override fun onDestroy() {

@@ -5,7 +5,8 @@ import java.net.URLDecoder
 
 /**
  * Helpers for the Android share flow and download archive. The extractor accepts
- * supported public YouTube and Facebook links; the archive id remains YouTube-only.
+ * supported public YouTube, Facebook, TikTok, Instagram, and X/Twitter links;
+ * the archive id remains YouTube-only.
  */
 object YouTubeUrl {
     private val URL_REGEX = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
@@ -23,6 +24,9 @@ object YouTubeUrl {
         "www.youtube-nocookie.com"
     )
     private val FACEBOOK_HOSTS = setOf("facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch")
+    private val TIKTOK_HOSTS = setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com")
+    private val INSTAGRAM_HOSTS = setOf("instagram.com", "www.instagram.com", "m.instagram.com")
+    private val X_HOSTS = setOf("x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
 
     private val TRAILING_PUNCTUATION = charArrayOf(
         ',', '.', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\''
@@ -34,7 +38,21 @@ object YouTubeUrl {
     fun isFacebookHost(host: String?): Boolean =
         host != null && FACEBOOK_HOSTS.contains(host.lowercase())
 
-    fun isSupportedHost(host: String?): Boolean = isYouTubeHost(host) || isFacebookHost(host)
+    fun isTikTokHost(host: String?): Boolean =
+        host != null && TIKTOK_HOSTS.contains(host.lowercase())
+
+    fun isInstagramHost(host: String?): Boolean =
+        host != null && INSTAGRAM_HOSTS.contains(host.lowercase())
+
+    fun isXHost(host: String?): Boolean =
+        host != null && X_HOSTS.contains(host.lowercase())
+
+    fun isSupportedHost(host: String?): Boolean =
+        isYouTubeHost(host) ||
+            isFacebookHost(host) ||
+            isTikTokHost(host) ||
+            isInstagramHost(host) ||
+            isXHost(host)
 
     data class BatchParseResult(
         val validUrls: List<String>,
@@ -48,6 +66,9 @@ object YouTubeUrl {
         return when {
             isYouTubeHost(host) -> "YouTube"
             isFacebookHost(host) -> "Facebook"
+            isTikTokHost(host) -> "TikTok"
+            isInstagramHost(host) -> "Instagram"
+            isXHost(host) -> "X"
             else -> ""
         }
     }
