@@ -186,8 +186,8 @@
     <string name="settings_section_about">About FlowSave</string>
     <string name="settings_about_version">Version %1$s · Android %2$s</string>
     <string name="settings_whats_new">What\'s new</string>
-    <string name="whats_new_title">What\'s new in FlowSave v1.2.0</string>
-    <string name="whats_new_body">• v1.2.0: Optional cookies.txt import (for Instagram &amp; private links), direct non-API yt-dlp mirror updater &amp; built-in Wi-Fi LAN Web Share server\n• v1.1.1: Native-first TikTok/IG/X download &amp; smart retry\n• TikTok, Instagram Reels &amp; X support\n• Background download scheduling &amp; Download History\n• Custom folder picker &amp; By-platform subfolders</string>
+    <string name="whats_new_title">What\'s new in FlowSave v1.2.1</string>
+    <string name="whats_new_body">• v1.2.1: New festive Christmas Edition FlowSave app icon\n• v1.2.0: Optional cookies.txt import (for Instagram &amp; private links), direct non-API yt-dlp mirror updater &amp; built-in Wi-Fi LAN Web Share server\n• v1.1.1: Native-first TikTok/IG/X download &amp; smart retry\n• TikTok, Instagram Reels &amp; X support\n• Background download scheduling &amp; Download History</string>
     <string name="whats_new_close">Got it</string>
     <string name="player_queue">Queue</string>
     <string name="player_queue_title">Up next in folder</string>

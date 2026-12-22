@@ -186,8 +186,8 @@
     <string name="settings_section_about">អំពី FlowSave</string>
     <string name="settings_about_version">កំណែ %1$s · Android %2$s</string>
     <string name="settings_whats_new">មានអ្វីថ្មី</string>
-    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.2.0</string>
-    <string name="whats_new_body">• v1.2.0: នាំចូល cookies.txt (សម្រាប់ Instagram និងតំណឯកជន) អាប់ដេត yt-dlp តាម mirror ផ្ទាល់ និងចែករំលែកវីដេអូតាម Wi-Fi LAN\n• v1.1.1: ទាញយក TikTok/IG/X ផ្ទាល់ដោយសាកល្បងឡើងវិញឆ្លាតវៃ\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)\n• កំណត់ពេលទាញយកផ្ទៃខាងក្រោយ និងប្រវត្តិទាញយក\n• ជ្រើសថតផ្ទាល់ខ្លួន</string>
+    <string name="whats_new_title">មានអ្វីថ្មីក្នុង FlowSave v1.2.1</string>
+    <string name="whats_new_body">• v1.2.1: រូបតំណាងកម្មវិធី FlowSave រដូវកាលបុណ្យណូអែលថ្មី\n• v1.2.0: នាំចូល cookies.txt (សម្រាប់ Instagram និងតំណឯកជន) អាប់ដេត yt-dlp តាម mirror ផ្ទាល់ និងចែករំលែកតាម Wi-Fi LAN\n• v1.1.1: ទាញយក TikTok/IG/X ផ្ទាល់ដោយសាកល្បងឡើងវិញឆ្លាតវៃ\n• គាំទ្រ TikTok, Instagram Reels និង X (Twitter)</string>
     <string name="whats_new_close">យល់ព្រម</string>
     <string name="player_queue">បញ្ជី</string>
     <string name="player_queue_title">វីដេអូបន្ទាប់ក្នុងថត</string>
