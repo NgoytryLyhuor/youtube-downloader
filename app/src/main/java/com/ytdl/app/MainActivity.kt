@@ -56,6 +56,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryTab: LinearLayout
     private lateinit var settingsTab: ScrollView
     private lateinit var queueTab: LinearLayout
+    private lateinit var savedTab: LinearLayout
+    private lateinit var savedInput: EditText
+    private lateinit var savedPasteButton: Button
+    private lateinit var savedSaveButton: Button
+    private lateinit var savedEmptyContainer: LinearLayout
+    private lateinit var savedEmptyText: TextView
+    private lateinit var savedRecyclerView: RecyclerView
+    private lateinit var savedLinksAdapter: SavedLinksAdapter
     private lateinit var queueBulkStrip: HorizontalScrollView
     private lateinit var queueRecyclerView: RecyclerView
     private lateinit var queueEmptyContainer: LinearLayout
@@ -322,6 +330,13 @@ class MainActivity : AppCompatActivity() {
         libraryTab = findViewById(R.id.libraryTab)
         settingsTab = findViewById(R.id.settingsTab)
         queueTab = findViewById(R.id.queueTab)
+        savedTab = findViewById(R.id.savedTab)
+        savedInput = findViewById(R.id.savedInput)
+        savedPasteButton = findViewById(R.id.savedPasteButton)
+        savedSaveButton = findViewById(R.id.savedSaveButton)
+        savedEmptyContainer = findViewById(R.id.savedEmptyContainer)
+        savedEmptyText = findViewById(R.id.savedEmptyText)
+        savedRecyclerView = findViewById(R.id.savedRecyclerView)
         queueBulkStrip = findViewById(R.id.queueBulkStrip)
         queueRecyclerView = findViewById(R.id.queueRecyclerView)
         queueEmptyContainer = findViewById(R.id.queueEmptyContainer)
@@ -471,6 +486,28 @@ class MainActivity : AppCompatActivity() {
         libraryRecyclerView.layoutManager = LinearLayoutManager(this)
         libraryRecyclerView.adapter = libraryAdapter
 
+        savedLinksAdapter = SavedLinksAdapter(
+            onDownload = { entry -> openSavedLinkForDownload(entry) },
+            onCopy = { entry -> copySavedLink(entry) },
+            onDelete = { entry -> confirmDeleteSavedLink(entry) },
+            onRefresh = { entry -> fetchSavedLinkPreview(entry) }
+        )
+        savedRecyclerView.layoutManager = LinearLayoutManager(this)
+        (savedRecyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        savedRecyclerView.adapter = savedLinksAdapter
+
+        savedPasteButton.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clip = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (clip.isEmpty()) {
+                Toast.makeText(this, getString(R.string.clipboard_empty), Toast.LENGTH_SHORT).show()
+            } else {
+                savedInput.setText(clip)
+                savedInput.setSelection(savedInput.text?.length ?: 0)
+            }
+        }
+        savedSaveButton.setOnClickListener { saveLinkFromInput() }
+
         urlInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -532,6 +569,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_download -> {
                     downloadTab.visibility = View.VISIBLE
                     libraryTab.visibility = View.GONE
+                    savedTab.visibility = View.GONE
                     queueTab.visibility = View.GONE
                     settingsTab.visibility = View.GONE
                     true
@@ -539,14 +577,25 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_library -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.VISIBLE
+                    savedTab.visibility = View.GONE
                     queueTab.visibility = View.GONE
                     settingsTab.visibility = View.GONE
                     openLibrary()
                     true
                 }
+                R.id.nav_saved -> {
+                    downloadTab.visibility = View.GONE
+                    libraryTab.visibility = View.GONE
+                    savedTab.visibility = View.VISIBLE
+                    queueTab.visibility = View.GONE
+                    settingsTab.visibility = View.GONE
+                    loadSavedLinks()
+                    true
+                }
                 R.id.nav_queue -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.GONE
+                    savedTab.visibility = View.GONE
                     queueTab.visibility = View.VISIBLE
                     settingsTab.visibility = View.GONE
                     renderQueue(DownloadStateHolder.itemStates.value)
@@ -555,6 +604,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_settings -> {
                     downloadTab.visibility = View.GONE
                     libraryTab.visibility = View.GONE
+                    savedTab.visibility = View.GONE
                     queueTab.visibility = View.GONE
                     settingsTab.visibility = View.VISIBLE
                     refreshStorageSummary()
@@ -583,6 +633,9 @@ class MainActivity : AppCompatActivity() {
         refreshEngineVersion(force = false)
         if (currentTabId == R.id.nav_settings) {
             refreshStorageSummary()
+        }
+        if (currentTabId == R.id.nav_saved) {
+            loadSavedLinks()
         }
     }
 
@@ -620,8 +673,12 @@ class MainActivity : AppCompatActivity() {
     private fun syncTabVisibility(itemId: Int) {
         downloadTab.visibility = if (itemId == R.id.nav_download) View.VISIBLE else View.GONE
         libraryTab.visibility = if (itemId == R.id.nav_library) View.VISIBLE else View.GONE
+        savedTab.visibility = if (itemId == R.id.nav_saved) View.VISIBLE else View.GONE
         queueTab.visibility = if (itemId == R.id.nav_queue) View.VISIBLE else View.GONE
         settingsTab.visibility = if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
+        if (itemId == R.id.nav_saved) {
+            loadSavedLinks()
+        }
     }
 
     private fun styleSegmentButton(button: Button, selected: Boolean) {
@@ -876,6 +933,122 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode.toInt()
         else @Suppress("DEPRECATION") info.versionCode
     }.getOrDefault(1)
+
+    private fun loadSavedLinks() {
+        val items = SavedLinkStore.load(this)
+        savedLinksAdapter.submitList(items)
+        savedEmptyContainer.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        savedRecyclerView.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun saveLinkFromInput() {
+        val raw = savedInput.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty()) {
+            Toast.makeText(this, getString(R.string.paste_supported_link), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val url = YouTubeUrl.extractFirst(raw)
+        if (url == null) {
+            Toast.makeText(this, getString(R.string.no_supported_links), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val existing = SavedLinkStore.findByUrl(this, url)
+        if (existing != null) {
+            Toast.makeText(this, getString(R.string.saved_already_exists), Toast.LENGTH_SHORT).show()
+            loadSavedLinks()
+            return
+        }
+
+        val normalized = SavedLinkStore.normalizeUrl(url)
+        val entry = SavedLink(
+            url = normalized,
+            title = "",
+            thumbnailUrl = null,
+            durationText = "",
+            isPlaylist = false,
+            itemCount = 0,
+            platform = YouTubeUrl.platformLabel(normalized),
+            previewState = SavedPreviewState.PENDING
+        )
+        SavedLinkStore.add(this, entry)
+        savedInput.setText("")
+        Toast.makeText(this, getString(R.string.saved_added), Toast.LENGTH_SHORT).show()
+        loadSavedLinks()
+        fetchSavedLinkPreview(entry)
+    }
+
+    private fun fetchSavedLinkPreview(entry: SavedLink) {
+        uiScope.launch(Dispatchers.IO) {
+            try {
+                val result = executeInspectWithFallback(entry.url)
+                val first = result.items.firstOrNull()
+                val title = result.title.ifBlank { first?.title.orEmpty() }
+                val thumbnail = first?.thumbnailUrl
+                val duration = when {
+                    result.isPlaylist -> ""
+                    else -> first?.duration.orEmpty()
+                }
+                SavedLinkStore.updatePreview(
+                    context = this@MainActivity,
+                    id = entry.id,
+                    title = title,
+                    thumbnailUrl = thumbnail,
+                    durationText = duration,
+                    isPlaylist = result.isPlaylist,
+                    itemCount = result.items.size,
+                    platform = YouTubeUrl.platformLabel(entry.url),
+                    previewState = SavedPreviewState.READY
+                )
+            } catch (e: Exception) {
+                DownloadLog.logError("SAVED preview failed", e.message ?: "preview failed", e)
+                SavedLinkStore.updatePreview(
+                    context = this@MainActivity,
+                    id = entry.id,
+                    platform = YouTubeUrl.platformLabel(entry.url),
+                    previewState = SavedPreviewState.FAILED
+                )
+            }
+            withContext(Dispatchers.Main) {
+                if (!isFinishing && !isDestroyed) {
+                    loadSavedLinks()
+                }
+            }
+        }
+    }
+
+    private fun openSavedLinkForDownload(entry: SavedLink) {
+        urlInput.setText(entry.url)
+        urlInput.setSelection(urlInput.text?.length ?: 0)
+        bottomNav.selectedItemId = R.id.nav_download
+        // bottomNav listener switches tab; also trigger fetch now (default).
+        if (DownloadStateHolder.state.value.isRunning) {
+            Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
+        } else {
+            inspectUrl()
+        }
+    }
+
+    private fun copySavedLink(entry: SavedLink) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (clipboard == null) return
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Saved link", entry.url))
+        Toast.makeText(this, getString(R.string.saved_copied), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun confirmDeleteSavedLink(entry: SavedLink) {
+        val label = entry.title.ifBlank { entry.url }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.saved_delete_title)
+            .setMessage(getString(R.string.saved_delete_message, label))
+            .setPositiveButton(R.string.delete) { _, _ ->
+                SavedLinkStore.delete(this, entry.id)
+                loadSavedLinks()
+                Toast.makeText(this, getString(R.string.saved_deleted), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
     private fun maybeShowWhatsNew() {
         val code = currentVersionCode()
