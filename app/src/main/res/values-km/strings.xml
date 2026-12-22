@@ -67,6 +67,18 @@
     <string name="saved_deleted">បានលុបតំណដែលបានរក្សាទុក។</string>
     <string name="saved_delete_title">លុបតំណដែលបានរក្សាទុក?</string>
     <string name="saved_delete_message">លុប \'%1$s\' ចេញពី Saved?</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_name">FlowSave រហ័ស</string>
+    <string name="widget_description">ស្ថានភាពទាញយក និងសកម្មភាពរហ័ស</string>
+    <string name="widget_status_idle">គ្មានការទាញយកកំពុងដំណើរការ</string>
+    <string name="widget_status_paused">បានផ្អាក</string>
+    <string name="widget_status_downloading">កំពុងទាញយក %1$d%%</string>
+    <string name="widget_saved_count">បានរក្សាទុក %1$d</string>
+    <string name="widget_action_paste">បិទភ្ជាប់</string>
+    <string name="widget_action_saved">បានរក្សាទុក</string>
+    <string name="widget_action_queue">ជួរ</string>
+    <string name="widget_open_app">បើក FlowSave</string>
     <string name="settings_title">ការកំណត់</string>
     <string name="settings_section_appearance">រចនាប័ទ្ម និងភាសា</string>
     <string name="settings_section_downloads">ការទាញយក និងការចាក់</string>

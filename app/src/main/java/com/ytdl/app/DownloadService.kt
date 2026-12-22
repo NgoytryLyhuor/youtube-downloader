@@ -397,6 +397,7 @@ class DownloadService : Service() {
         updated[index] = next
         DownloadStateHolder.updateItems(updated)
         persistStates(updated)
+        FlowSaveWidgetProvider.updateAll(this)
     }
 
     private fun refreshNotificationForQueueState() {
@@ -497,6 +498,7 @@ class DownloadService : Service() {
             itemStates[index] = ItemState(status, percent, message, previous?.title.orEmpty(), speed, etaSeconds, thumbnailUrl ?: previous?.thumbnailUrl)
             DownloadStateHolder.updateItems(itemStates.toMap())
             persistStates(itemStates)
+            FlowSaveWidgetProvider.updateAll(this@DownloadService)
         }
 
         // Skip videos that are already recorded in this folder's yt-dlp archive.
@@ -1102,6 +1104,7 @@ class DownloadService : Service() {
     ) {
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, buildNotification(text, progress, indeterminate, ongoing))
+        FlowSaveWidgetProvider.updateAll(this)
     }
 
     private fun createNotificationChannel() {

@@ -67,6 +67,18 @@
     <string name="saved_deleted">Saved link removed.</string>
     <string name="saved_delete_title">Remove saved link?</string>
     <string name="saved_delete_message">Remove \'%1$s\' from Saved?</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_name">FlowSave quick</string>
+    <string name="widget_description">Download status and quick actions</string>
+    <string name="widget_status_idle">No active downloads</string>
+    <string name="widget_status_paused">Paused</string>
+    <string name="widget_status_downloading">Downloading %1$d%%</string>
+    <string name="widget_saved_count">%1$d saved</string>
+    <string name="widget_action_paste">Paste</string>
+    <string name="widget_action_saved">Saved</string>
+    <string name="widget_action_queue">Queue</string>
+    <string name="widget_open_app">Open FlowSave</string>
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance &amp; Language</string>
     <string name="settings_section_downloads">Downloads &amp; Playback</string>

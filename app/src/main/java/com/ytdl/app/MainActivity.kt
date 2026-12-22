@@ -624,9 +624,10 @@ class MainActivity : AppCompatActivity() {
         syncTabVisibility(currentTabId)
 
         if (savedInstanceState == null) {
-            handleSharedLink(intent)
+            val handled = handleSharedLink(intent) || handleWidgetAction(intent)
             val isShareLaunch = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_VIEW
-            if (!isShareLaunch) {
+            val isWidgetLaunch = intent?.action == FlowSaveWidgetProvider.ACTION_OPEN_TAB || intent?.action == FlowSaveWidgetProvider.ACTION_PASTE_FETCH
+            if (!isShareLaunch && !isWidgetLaunch && !handled) {
                 maybeShowWhatsNew()
             }
         }
@@ -939,6 +940,7 @@ class MainActivity : AppCompatActivity() {
         savedLinksAdapter.submitList(items)
         savedEmptyContainer.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         savedRecyclerView.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        FlowSaveWidgetProvider.updateAll(this)
     }
 
     private fun saveLinkFromInput() {
@@ -1168,18 +1170,19 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleSharedLink(intent)
+        if (handleSharedLink(intent)) return
+        handleWidgetAction(intent)
     }
 
     /** Handles "Share → FlowSave" and supported links opened with the app. */
-    private fun handleSharedLink(intent: Intent?) {
+    private fun handleSharedLink(intent: Intent?): Boolean {
         val rawText = when (intent?.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
-        } ?: return
+        } ?: return false
 
-        val url = YouTubeUrl.extractFirst(rawText) ?: return
+        val url = YouTubeUrl.extractFirst(rawText) ?: return false
         urlInput.setText(url)
         urlInput.setSelection(url.length)
         bottomNav.selectedItemId = R.id.nav_download
@@ -1188,6 +1191,38 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
         } else {
             inspectUrl()
+        }
+        return true
+    }
+
+    private fun handleWidgetAction(intent: Intent?): Boolean {
+        when (intent?.action) {
+            FlowSaveWidgetProvider.ACTION_OPEN_TAB -> {
+                when (intent.getStringExtra(FlowSaveWidgetProvider.EXTRA_TAB)) {
+                    FlowSaveWidgetProvider.TAB_SAVED -> bottomNav.selectedItemId = R.id.nav_saved
+                    FlowSaveWidgetProvider.TAB_QUEUE -> bottomNav.selectedItemId = R.id.nav_queue
+                    else -> bottomNav.selectedItemId = R.id.nav_download
+                }
+                return true
+            }
+            FlowSaveWidgetProvider.ACTION_PASTE_FETCH -> {
+                bottomNav.selectedItemId = R.id.nav_download
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clip = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+                if (clip.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.clipboard_empty), Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                urlInput.setText(clip)
+                urlInput.setSelection(urlInput.text?.length ?: 0)
+                if (DownloadStateHolder.state.value.isRunning) {
+                    Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
+                } else {
+                    inspectUrl()
+                }
+                return true
+            }
+            else -> return false
         }
     }
 
