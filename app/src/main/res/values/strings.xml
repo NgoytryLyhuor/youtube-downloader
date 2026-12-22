@@ -66,7 +66,7 @@
     <string name="saved_copied">Link copied.</string>
     <string name="saved_deleted">Saved link removed.</string>
     <string name="saved_delete_title">Remove saved link?</string>
-    <string name="saved_delete_message">Remove '%1$s' from Saved?</string>
+    <string name="saved_delete_message">Remove \'%1$s\' from Saved?</string>
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance &amp; Language</string>
     <string name="settings_section_downloads">Downloads &amp; Playback</string>
