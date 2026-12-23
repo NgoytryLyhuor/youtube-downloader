@@ -74,4 +74,11 @@ class SavedLinkStoreTest {
         assertEquals("https://www.facebook.com/reel/123", SavedLinkStore.normalizeUrl(url))
         assertFalse(SavedLinkStore.sameLink(url, "https://www.facebook.com/reel/456"))
     }
+
+    @Test
+    fun parseBatch_extractsMultipleSupportedLinks() {
+        val input = "https://youtu.be/abc123def45 and also https://www.facebook.com/reel/123 and https://youtu.be/abc123def45"
+        val parsed = YouTubeUrl.parseBatch(input)
+        assertEquals(listOf("https://www.youtube.com/watch?v=abc123def45", "https://www.facebook.com/reel/123"), parsed.urls)
+    }
 }

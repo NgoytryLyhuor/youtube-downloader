@@ -1,8 +1,10 @@
 package com.ytdl.app
 
 import android.content.Context
+import android.os.Environment
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 enum class SavedPreviewState { PENDING, READY, FAILED }
@@ -23,18 +25,79 @@ data class SavedLink(
 object SavedLinkStore {
     private const val PREFS_NAME = "saved_links"
     private const val KEY_ENTRIES = "entries_json"
-    const val MAX_ENTRIES = 200
+    private const val BACKUP_FILE_NAME = "saved-links.txt"
+    private const val LEGACY_BACKUP_FILE_NAME = "saved-links.txt"
+    const val MAX_ENTRIES = 500
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private fun backupFile(): File {
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "YouTubeDownloader"
+        )
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, BACKUP_FILE_NAME)
+    }
+
+    private fun legacyBackupFile(): File {
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "YouTubeDownloader"
+        )
+        return File(dir, LEGACY_BACKUP_FILE_NAME)
+    }
+
+    private fun appBackupFile(context: Context): File {
+        val dir = File(context.getExternalFilesDir(null), "backup")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, BACKUP_FILE_NAME)
+    }
+
+    private fun writeBackup(context: Context, json: String) {
+        runCatching { backupFile().writeText(json) }
+        runCatching { appBackupFile(context).writeText(json) }
+        // Also write a .json copy for clarity/migration.
+        runCatching {
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "YouTubeDownloader")
+            if (!dir.exists()) dir.mkdirs()
+            File(dir, "saved-links.json").writeText(json)
+        }
+    }
+
+    private fun readBackup(context: Context): String? {
+        val candidates = listOf(backupFile(), legacyBackupFile(), appBackupFile(context))
+        for (file in candidates) {
+            val text = runCatching { if (file.exists()) file.readText() else null }.getOrNull()
+            if (!text.isNullOrBlank()) return text
+        }
+        return null
+    }
+
     fun load(context: Context): List<SavedLink> {
         val raw = prefs(context).getString(KEY_ENTRIES, null)
-        return fromJson(raw)
+        val fromPrefs = fromJson(raw)
+        if (fromPrefs.isNotEmpty()) {
+            // Keep backup in sync (helps migration / reinstall safety).
+            val json = toJson(fromPrefs)
+            writeBackup(context, json)
+            return fromPrefs
+        }
+        val backup = readBackup(context)
+        val fromBackup = fromJson(backup)
+        if (fromBackup.isNotEmpty()) {
+            // Restore into prefs after reinstall.
+            prefs(context).edit().putString(KEY_ENTRIES, toJson(fromBackup)).apply()
+        }
+        return fromBackup
     }
 
     fun saveAll(context: Context, entries: List<SavedLink>) {
-        prefs(context).edit().putString(KEY_ENTRIES, toJson(entries.take(MAX_ENTRIES))).apply()
+        val trimmed = entries.take(MAX_ENTRIES)
+        val json = toJson(trimmed)
+        prefs(context).edit().putString(KEY_ENTRIES, json).apply()
+        writeBackup(context, json)
     }
 
     fun add(context: Context, entry: SavedLink): List<SavedLink> {

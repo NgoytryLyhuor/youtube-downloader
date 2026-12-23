@@ -63,6 +63,8 @@
     <string name="saved_action_refresh">ធ្វើបច្ចុប្បន្នភាព</string>
     <string name="saved_added">បានរក្សាទុកតំណសម្រាប់ពេលក្រោយ។</string>
     <string name="saved_already_exists">តំណនេះត្រូវបានរក្សាទុករួចហើយ។</string>
+    <string name="saved_added_batch">បានរក្សាទុកតំណ %1$d សម្រាប់ពេលក្រោយ។</string>
+    <string name="saved_added_batch_partial">បានរក្សាទុកតំណថ្មី %1$d (%2$d មានរួចហើយ)។</string>
     <string name="saved_copied">បានចម្លងតំណ។</string>
     <string name="saved_deleted">បានលុបតំណដែលបានរក្សាទុក។</string>
     <string name="saved_delete_title">លុបតំណដែលបានរក្សាទុក?</string>

@@ -63,6 +63,8 @@
     <string name="saved_action_refresh">Refresh</string>
     <string name="saved_added">Link saved for later.</string>
     <string name="saved_already_exists">This link is already saved.</string>
+    <string name="saved_added_batch">Saved %1$d links for later.</string>
+    <string name="saved_added_batch_partial">Saved %1$d new links (%2$d already saved).</string>
     <string name="saved_copied">Link copied.</string>
     <string name="saved_deleted">Saved link removed.</string>
     <string name="saved_delete_title">Remove saved link?</string>

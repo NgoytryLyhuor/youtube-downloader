@@ -504,9 +504,11 @@ class MainActivity : AppCompatActivity() {
             } else {
                 savedInput.setText(clip)
                 savedInput.setSelection(savedInput.text?.length ?: 0)
+                // One-tap convenience: paste + save immediately.
+                saveLinksFromInput()
             }
         }
-        savedSaveButton.setOnClickListener { saveLinkFromInput() }
+        savedSaveButton.setOnClickListener { saveLinksFromInput() }
 
         urlInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -943,41 +945,69 @@ class MainActivity : AppCompatActivity() {
         FlowSaveWidgetProvider.updateAll(this)
     }
 
-    private fun saveLinkFromInput() {
+    private fun saveLinksFromInput() {
         val raw = savedInput.text?.toString()?.trim().orEmpty()
         if (raw.isEmpty()) {
             Toast.makeText(this, getString(R.string.paste_supported_link), Toast.LENGTH_SHORT).show()
             return
         }
-        val url = YouTubeUrl.extractFirst(raw)
-        if (url == null) {
+
+        val parsed = YouTubeUrl.parseBatch(raw)
+        val urls = parsed.urls
+        if (urls.isEmpty()) {
             Toast.makeText(this, getString(R.string.no_supported_links), Toast.LENGTH_SHORT).show()
             return
         }
 
-        val existing = SavedLinkStore.findByUrl(this, url)
-        if (existing != null) {
-            Toast.makeText(this, getString(R.string.saved_already_exists), Toast.LENGTH_SHORT).show()
-            loadSavedLinks()
-            return
+        val newEntries = ArrayList<SavedLink>()
+        var existingCount = 0
+        for (url in urls) {
+            if (SavedLinkStore.findByUrl(this, url) != null) {
+                existingCount++
+                continue
+            }
+            val normalized = SavedLinkStore.normalizeUrl(url)
+            val entry = SavedLink(
+                url = normalized,
+                title = "",
+                thumbnailUrl = null,
+                durationText = "",
+                isPlaylist = false,
+                itemCount = 0,
+                platform = YouTubeUrl.platformLabel(normalized),
+                previewState = SavedPreviewState.PENDING
+            )
+            SavedLinkStore.add(this, entry)
+            newEntries += entry
         }
 
-        val normalized = SavedLinkStore.normalizeUrl(url)
-        val entry = SavedLink(
-            url = normalized,
-            title = "",
-            thumbnailUrl = null,
-            durationText = "",
-            isPlaylist = false,
-            itemCount = 0,
-            platform = YouTubeUrl.platformLabel(normalized),
-            previewState = SavedPreviewState.PENDING
-        )
-        SavedLinkStore.add(this, entry)
         savedInput.setText("")
-        Toast.makeText(this, getString(R.string.saved_added), Toast.LENGTH_SHORT).show()
         loadSavedLinks()
-        fetchSavedLinkPreview(entry)
+
+        when {
+            newEntries.isEmpty() && existingCount > 0 -> {
+                Toast.makeText(this, getString(R.string.saved_already_exists), Toast.LENGTH_SHORT).show()
+            }
+            newEntries.size == 1 && existingCount == 0 -> {
+                Toast.makeText(this, getString(R.string.saved_added), Toast.LENGTH_SHORT).show()
+            }
+            newEntries.isNotEmpty() -> {
+                val msg = if (existingCount > 0) {
+                    getString(R.string.saved_added_batch_partial, newEntries.size, existingCount)
+                } else {
+                    getString(R.string.saved_added_batch, newEntries.size)
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                Toast.makeText(this, getString(R.string.no_supported_links), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // Fetch previews in background (sequential per item to avoid heavy parallel yt-dlp inspect).
+        for (entry in newEntries) {
+            fetchSavedLinkPreview(entry)
+        }
     }
 
     private fun fetchSavedLinkPreview(entry: SavedLink) {
