@@ -953,7 +953,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val parsed = YouTubeUrl.parseBatch(raw)
-        val urls = parsed.urls
+        val urls = parsed.validUrls
         if (urls.isEmpty()) {
             Toast.makeText(this, getString(R.string.no_supported_links), Toast.LENGTH_SHORT).show()
             return
