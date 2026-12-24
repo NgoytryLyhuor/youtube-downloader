@@ -27,8 +27,23 @@ class ArchiveStoreTest {
         assertNull(ArchiveStore.parseId(""))
         assertNull(ArchiveStore.parseId("   "))
         assertNull(ArchiveStore.parseId("# comment"))
-        assertNull(ArchiveStore.parseId("vimeo 12345"))
+        assertEquals("12345", ArchiveStore.parseId("vimeo 12345"))
+        assertEquals("987654", ArchiveStore.parseId("tiktok 987654"))
         assertNull(ArchiveStore.parseId("youtube"))
+    }
+
+    @Test
+    fun removeId_removesSingleEntryAndDeletesEmptyArchive() {
+        val root = tempFolder.newFolder("archives")
+        val dir = tempFolder.newFolder("downloads")
+        ArchiveStore.archiveFile(root, dir).writeText("youtube aaa111\nyoutube bbb222\n")
+
+        assertTrue(ArchiveStore.removeId(root, dir, "aaa111"))
+        assertEquals(setOf("bbb222"), ArchiveStore.readIds(root, dir))
+
+        assertTrue(ArchiveStore.removeId(root, dir, "bbb222"))
+        assertFalse(ArchiveStore.archiveFile(root, dir).exists())
+        assertFalse(ArchiveStore.removeId(root, dir, "missing"))
     }
 
     @Test
