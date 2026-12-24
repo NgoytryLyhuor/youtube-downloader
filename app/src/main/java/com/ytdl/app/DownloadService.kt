@@ -503,17 +503,28 @@ class DownloadService : Service() {
 
         // Skip videos that are already recorded in this folder's yt-dlp archive.
         val archivedIds = ArchiveStore.readIds(archiveDir, targetDir)
+        val existingMp4Names = targetDir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("mp4", true) }
+            ?.map { it.name }
+            .orEmpty()
         val pending = ArrayList<DownloadTaskItem>(total)
         val skipped = ArrayList<DownloadTaskItem>()
         for (item in items) {
             val id = YouTubeUrl.videoId(item.url)
-            if (id != null && id in archivedIds) {
+            val archivedById = id != null && id in archivedIds
+            val hasMatchingFile = id != null && existingMp4Names.any { name -> name.contains(id) }
+            // If archive says downloaded but the matching file is gone, heal stale entry and allow re-download.
+            if (archivedById && hasMatchingFile) {
                 skipped.add(item)
                 itemStates[item.index] = ItemState(ItemStatus.SKIPPED, 0, "Already downloaded", item.title, thumbnailUrl = item.thumbnailUrl)
                 DownloadStateHolder.updateItems(itemStates.toMap())
                 persistStates(itemStates)
                 DownloadLog.log("SKIP [${item.index}/$total] ${item.title} ($id) already in archive")
             } else {
+                if (archivedById && !hasMatchingFile) {
+                    ArchiveStore.removeId(archiveDir, targetDir, id)
+                    DownloadLog.log("ARCHIVE [${item.index}/$total] removed stale archive entry for missing file: $id")
+                }
                 pending.add(item)
                 itemStates[item.index] = ItemState(ItemStatus.QUEUED, title = item.title, thumbnailUrl = item.thumbnailUrl)
                 DownloadStateHolder.updateItems(itemStates.toMap())

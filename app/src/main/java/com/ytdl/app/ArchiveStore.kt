@@ -52,10 +52,11 @@ object ArchiveStore {
         if (trimmed.isEmpty() || trimmed.startsWith("#")) return null
         val space = trimmed.indexOf(' ')
         if (space <= 0) return null
-        val extractor = trimmed.substring(0, space)
         val id = trimmed.substring(space + 1).trim()
         if (id.isEmpty()) return null
-        return if (extractor.equals(EXTRACTOR, ignoreCase = true)) id else null
+        // Accept any extractor (youtube, facebook, tiktok, etc.). yt-dlp records the
+        // extractor name; we key by ID for cross-platform skip/remove behavior.
+        return id
     }
 
     fun readIds(archiveRoot: File, targetDir: File): Set<String> {
@@ -68,6 +69,38 @@ object ArchiveStore {
 
     fun isArchived(archiveRoot: File, targetDir: File, videoId: String?): Boolean =
         videoId != null && videoId in readIds(archiveRoot, targetDir)
+
+    /** Removes a single video ID from a folder archive. Returns true when a line was removed. */
+    fun removeId(archiveRoot: File, targetDir: File, videoId: String?): Boolean {
+        if (videoId.isNullOrBlank()) return false
+        val file = archiveFile(archiveRoot, targetDir)
+        if (!file.isFile) return false
+        val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+        val kept = lines.filterNot { parseId(it) == videoId }
+        if (kept.size == lines.size) return false
+        return runCatching {
+            if (kept.isEmpty()) file.delete() else file.writeText(kept.joinToString("\n", postfix = "\n"))
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Removes a video ID from all archives (used when target folder is unknown). */
+    fun removeIdFromAll(archiveRoot: File, videoId: String?): Int {
+        if (videoId.isNullOrBlank()) return 0
+        val files = archiveRoot.listFiles() ?: return 0
+        var removed = 0
+        files.forEach { file ->
+            if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
+            val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+            val kept = lines.filterNot { parseId(it) == videoId }
+            if (kept.size != lines.size) {
+                runCatching {
+                    if (kept.isEmpty()) file.delete() else file.writeText(kept.joinToString("\n", postfix = "\n"))
+                }.onSuccess { removed++ }
+            }
+        }
+        return removed
+    }
 
     /** Deletes every download archive; returns how many files were removed. */
     fun clearAll(archiveRoot: File): Int {

@@ -168,12 +168,22 @@ class MainActivity : AppCompatActivity() {
     private var pendingClipboardUrl: String? = null
     private var lastStorageSummary: StorageSummary = StorageSummary()
     private var engineVersionRefreshedThisSession: Boolean = false
+    private var pendingDeleteVideoId: String? = null
+    private var pendingDeleteTargetDir: File? = null
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val deleteRequestLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
-    ) { _ ->
+    ) { result ->
+        val videoId = pendingDeleteVideoId
+        val targetDir = pendingDeleteTargetDir
+        pendingDeleteVideoId = null
+        pendingDeleteTargetDir = null
+        if (result.resultCode == RESULT_OK && videoId != null) {
+            ArchiveStore.removeId(ArchiveStore.archiveDir(this), targetDir ?: getBaseDownloadDir(), videoId)
+            clearSkippedArchivePreviewIfNeeded()
+        }
         loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
     }
 
@@ -1468,8 +1478,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deleteLibraryItem(file: File) {
+        val videoId = if (file.isDirectory) null else extractVideoIdFromFile(file)
         val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
         if (deleted || !file.exists()) {
+            if (videoId != null) {
+                // Allow re-download after the local file was deleted.
+                ArchiveStore.removeId(ArchiveStore.archiveDir(this), file.parentFile ?: getBaseDownloadDir(), videoId)
+            }
+            clearSkippedArchivePreviewIfNeeded()
             loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
             return
         }
@@ -1479,12 +1495,39 @@ class MainActivity : AppCompatActivity() {
             if (uri != null) {
                 runCatching {
                     val request = android.provider.MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+                    pendingDeleteVideoId = videoId
+                    pendingDeleteTargetDir = file.parentFile ?: getBaseDownloadDir()
                     deleteRequestLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
-                }.onSuccess { return }
+                }.onSuccess {
+                    // Archive is cleared in launcher callback on success.
+                    return
+                }.onFailure {
+                    pendingDeleteVideoId = null
+                    pendingDeleteTargetDir = null
+                }
             }
         }
         Toast.makeText(this, getString(R.string.delete_error, file.name), Toast.LENGTH_LONG).show()
         loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+    }
+
+    private fun extractVideoIdFromFile(file: File): String? {
+        val name = file.nameWithoutExtension
+        // yt-dlp default template usually ends with [<id>].mp4 (id can be non-YouTube too).
+        val bracketed = Regex("""\[([^\[\]]{3,})\]""").findAll(name).lastOrNull()?.groupValues?.getOrNull(1)
+        if (!bracketed.isNullOrBlank()) return bracketed
+        // Fallback: YouTube-style 11-char token.
+        return Regex("""(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])""")
+            .find(name)?.groupValues?.getOrNull(1)
+    }
+
+    private fun clearSkippedArchivePreviewIfNeeded() {
+        val states = DownloadStateHolder.itemStates.value
+        if (states.isNotEmpty() && states.values.all { it.status == ItemStatus.SKIPPED }) {
+            // The "Already downloaded" preview came from archive state; clear it so a re-fetch
+            // doesn't keep showing stale skipped chips after the file/archive entry was removed.
+            DownloadStateHolder.updateItems(emptyMap())
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -1719,12 +1762,24 @@ class MainActivity : AppCompatActivity() {
 
     /** Marks videos that are already in the folder's download archive with a status chip. */
     private fun previewArchivedItems(result: InspectResult) {
-        val archived = ArchiveStore.readIds(ArchiveStore.archiveDir(this), targetDirFor(result))
+        val targetDir = targetDirFor(result)
+        val archived = ArchiveStore.readIds(ArchiveStore.archiveDir(this), targetDir)
+        val existingMp4Names = targetDir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("mp4", true) }
+            ?.map { it.name }
+            .orEmpty()
         val states = HashMap<Int, ItemState>()
         for (item in result.items) {
             val id = YouTubeUrl.videoId(item.url)
-            if (id != null && id in archived) {
-                states[item.index] = ItemState(ItemStatus.SKIPPED, title = item.title)
+            val archivedById = id != null && id in archived
+            val hasMatchingFile = id != null && existingMp4Names.any { name -> name.contains(id) }
+            // If file was deleted but archive still has ID, don't block re-download.
+            val shouldSkip = archivedById && hasMatchingFile
+            if (shouldSkip) {
+                states[item.index] = ItemState(ItemStatus.SKIPPED, 0, getString(R.string.queue_status_done), item.title)
+            } else if (archivedById && !hasMatchingFile && id != null) {
+                // Heal stale archive marker so UI/download state stays accurate.
+                ArchiveStore.removeId(ArchiveStore.archiveDir(this), targetDir, id)
             }
         }
         DownloadStateHolder.updateItems(states)
