@@ -184,6 +184,7 @@
     <string name="analyzing_link">Analyzing link...</string>
     <string name="ready_download">Ready. Tap Download to save MP4.%1$s</string>
     <string name="download_running">A download is already running.</string>
+    <string name="download_added_to_queue">Added %1$d video(s) to queue</string>
     <string name="wifi_only_title">Wi-Fi only is ON</string>
     <string name="wifi_only_message">You\'re on mobile data. Download anyway?</string>
     <string name="download_anyway">Download anyway</string>

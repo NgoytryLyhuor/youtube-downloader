@@ -184,6 +184,7 @@
     <string name="analyzing_link">កំពុងវិភាគតំណ...</string>
     <string name="ready_download">រួចរាល់។ ចុច ទាញយក ដើម្បីរក្សាទុក MP4។%1$s</string>
     <string name="download_running">ការទាញយកកំពុងដំណើរការ។</string>
+    <string name="download_added_to_queue">បានបន្ថែម %1$d វីដេអូទៅជួរ</string>
     <string name="wifi_only_title">បានបើក Wi-Fi ប៉ុណ្ណោះ</string>
     <string name="wifi_only_message">អ្នកកំពុងប្រើទិន្នន័យទូរសព្ទ។ ទាញយកទៀតឬទេ?</string>
     <string name="download_anyway">ទាញយកទៀត</string>

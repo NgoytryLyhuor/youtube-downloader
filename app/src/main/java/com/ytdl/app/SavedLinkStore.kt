@@ -152,6 +152,13 @@ object SavedLinkStore {
         return updated
     }
 
+    fun deleteByUrl(context: Context, url: String): List<SavedLink> {
+        val normalized = normalizeUrl(url)
+        val updated = load(context).filterNot { sameLink(it.url, normalized) || it.url.trim() == url.trim() }
+        saveAll(context, updated)
+        return updated
+    }
+
     fun normalizeUrl(raw: String): String {
         val trimmed = raw.trim()
         val ytId = YouTubeUrl.videoId(trimmed)

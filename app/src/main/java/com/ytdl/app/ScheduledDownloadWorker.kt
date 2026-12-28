@@ -49,7 +49,8 @@ class ScheduledDownloadWorker(
                 items = ArrayList(items),
                 targetDir = targetDir,
                 isPlaylist = isPlaylist,
-                quality = quality
+                quality = quality,
+                savedSourceUrl = items.firstNotNullOfOrNull { it.savedSourceUrl }
             )
             Result.success()
         } catch (e: Exception) {
@@ -106,6 +107,8 @@ class ScheduledDownloadWorker(
                         put("title", item.title)
                         put("url", item.url)
                         put("thumbnailUrl", item.thumbnailUrl.orEmpty())
+                        put("savedSourceUrl", item.savedSourceUrl.orEmpty())
+                        put("isPlaylist", item.isPlaylist)
                     }
                 )
             }
@@ -125,7 +128,9 @@ class ScheduledDownloadWorker(
                         index = obj.optInt("index", i + 1),
                         title = obj.optString("title"),
                         url = url,
-                        thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null }
+                        thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null },
+                        savedSourceUrl = obj.optString("savedSourceUrl").ifBlank { null },
+                        isPlaylist = obj.optBoolean("isPlaylist", false)
                     )
                 }
                 out

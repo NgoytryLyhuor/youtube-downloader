@@ -23,6 +23,23 @@ class ScheduledDownloadWorkerTest {
     }
 
     @Test
+    fun serializeAndParseItems_preservesSavedSourceMetadata() {
+        val items = listOf(
+            DownloadTaskItem(
+                index = 3,
+                title = "Saved playlist video",
+                url = "https://www.youtube.com/watch?v=abc123def45",
+                savedSourceUrl = "https://www.youtube.com/playlist?list=PL1",
+                isPlaylist = true
+            )
+        )
+        val parsed = ScheduledDownloadWorker.parseItems(ScheduledDownloadWorker.serializeItems(items))
+        assertEquals(1, parsed.size)
+        assertEquals("https://www.youtube.com/playlist?list=PL1", parsed[0].savedSourceUrl)
+        assertTrue(parsed[0].isPlaylist)
+    }
+
+    @Test
     fun parseItems_handlesEmptyAndInvalidJson() {
         assertTrue(ScheduledDownloadWorker.parseItems(null).isEmpty())
         assertTrue(ScheduledDownloadWorker.parseItems("").isEmpty())

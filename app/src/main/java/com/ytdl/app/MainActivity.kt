@@ -153,6 +153,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryAdapter: LibraryAdapter
     private var currentResult: InspectResult? = null
     private var activeJob: Job? = null
+    private var pendingSavedSourceUrl: String? = null
+    private var isFetchingPreview = false
     private var currentLibraryDir: File? = null
     private var currentLibraryFiles: List<File> = emptyList()
     companion object {
@@ -524,6 +526,7 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
+                pendingSavedSourceUrl = null
                 updateBatchSummary(s?.toString().orEmpty())
             }
         })
@@ -533,11 +536,8 @@ class MainActivity : AppCompatActivity() {
             urlInput.setText(url)
             urlInput.setSelection(url.length)
             clipboardChipRow.visibility = View.GONE
-            if (DownloadStateHolder.state.value.isRunning) {
-                Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
-            } else {
-                inspectUrl()
-            }
+            pendingSavedSourceUrl = null
+            inspectUrl()
         }
         clipboardDismissBtn.setOnClickListener {
             lastDismissedClipboardUrl = pendingClipboardUrl
@@ -1062,13 +1062,9 @@ class MainActivity : AppCompatActivity() {
     private fun openSavedLinkForDownload(entry: SavedLink) {
         urlInput.setText(entry.url)
         urlInput.setSelection(urlInput.text?.length ?: 0)
+        pendingSavedSourceUrl = entry.url
         bottomNav.selectedItemId = R.id.nav_download
-        // bottomNav listener switches tab; also trigger fetch now (default).
-        if (DownloadStateHolder.state.value.isRunning) {
-            Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
-        } else {
-            inspectUrl()
-        }
+        inspectUrl()
     }
 
     private fun copySavedLink(entry: SavedLink) {
@@ -1115,8 +1111,14 @@ class MainActivity : AppCompatActivity() {
                 if (state.statusText.isNotBlank()) {
                     progressBar.isIndeterminate = false
                     progressBar.progress = state.progress
-                    setBusy(state.isRunning, state.statusText)
+                    statusText.text = state.statusText
                 }
+                progressBar.visibility = if (state.isRunning || isFetchingPreview) View.VISIBLE else View.GONE
+                fetchButton.isEnabled = !isFetchingPreview
+                updateButton.isEnabled = !isFetchingPreview
+                val canStartDownload = !isFetchingPreview && adapter.selectedItems().isNotEmpty()
+                downloadButton.isEnabled = canStartDownload
+                scheduleButton.isEnabled = canStartDownload
             }
         }
         uiScope.launch {
@@ -1227,11 +1229,8 @@ class MainActivity : AppCompatActivity() {
         urlInput.setSelection(url.length)
         bottomNav.selectedItemId = R.id.nav_download
 
-        if (DownloadStateHolder.state.value.isRunning) {
-            Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
-        } else {
-            inspectUrl()
-        }
+        pendingSavedSourceUrl = null
+        inspectUrl()
         return true
     }
 
@@ -1255,11 +1254,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 urlInput.setText(clip)
                 urlInput.setSelection(urlInput.text?.length ?: 0)
-                if (DownloadStateHolder.state.value.isRunning) {
-                    Toast.makeText(this, getString(R.string.link_pasted_running), Toast.LENGTH_SHORT).show()
-                } else {
-                    inspectUrl()
-                }
+                pendingSavedSourceUrl = null
+                inspectUrl()
                 return true
             }
             else -> return false
@@ -1602,6 +1598,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun inspectUrl() {
+        if (isFetchingPreview) return
         val rawInput = urlInput.text.toString().trim()
         if (rawInput.isEmpty()) {
             Toast.makeText(this, getString(R.string.paste_supported_link), Toast.LENGTH_SHORT).show()
@@ -1834,30 +1831,32 @@ class MainActivity : AppCompatActivity() {
         if (selected.isEmpty()) return
 
         val targetDir = targetDirFor(result).apply { mkdirs() }
-        val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) })
-        DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality)
-        // Disable the button immediately so a fast double tap cannot start two download
-        // services that would race and write the same files.
-        progressBar.progress = 0
-        setBusy(true, "Starting $selectedQuality download...")
+        val sourceUrl = pendingSavedSourceUrl ?: if (result.isPlaylist) {
+            SavedLinkStore.findByUrl(this, urlInput.text?.toString().orEmpty())?.takeIf { it.isPlaylist }?.url
+        } else null
+        val taskItems = ArrayList(selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl, savedSourceUrl = sourceUrl, isPlaylist = result.isPlaylist) })
+        DownloadService.start(this, taskItems, targetDir, result.isPlaylist, selectedQuality, savedSourceUrl = sourceUrl)
+        pendingSavedSourceUrl = null
+        val msg = if (DownloadStateHolder.state.value.isRunning) getString(R.string.download_added_to_queue, taskItems.size) else "Starting $selectedQuality download..."
+        progressBar.progress = DownloadStateHolder.state.value.progress
+        statusText.text = msg
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun retryItem(item: VideoItem) {
-        if (DownloadStateHolder.state.value.isRunning) {
-            Toast.makeText(this, getString(R.string.download_running), Toast.LENGTH_SHORT).show()
-            return
-        }
         val result = currentResult ?: return
         val targetDir = targetDirFor(result).apply { mkdirs() }
         DownloadService.start(
             this,
-            arrayListOf(DownloadTaskItem(item.index, item.title, item.url, item.thumbnailUrl)),
+            arrayListOf(DownloadTaskItem(item.index, item.title, item.url, item.thumbnailUrl, isPlaylist = result.isPlaylist)),
             targetDir,
             result.isPlaylist,
             selectedQuality
         )
-        progressBar.progress = 0
-        setBusy(true, "Retrying ${item.title}...")
+        progressBar.progress = DownloadStateHolder.state.value.progress
+        val msg = if (DownloadStateHolder.state.value.isRunning) getString(R.string.download_added_to_queue, 1) else "Retrying ${item.title}..."
+        statusText.text = msg
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun confirmClearHistory() {
@@ -1983,11 +1982,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setBusy(busy: Boolean, message: String) {
+        isFetchingPreview = busy
         fetchButton.isEnabled = !busy
         updateButton.isEnabled = !busy
         downloadButton.isEnabled = !busy && adapter.selectedItems().isNotEmpty()
         scheduleButton.isEnabled = !busy && adapter.selectedItems().isNotEmpty()
-        progressBar.visibility = if (busy) View.VISIBLE else View.GONE
+        progressBar.visibility = if (busy || DownloadStateHolder.state.value.isRunning) View.VISIBLE else View.GONE
         statusText.text = message
     }
 
@@ -2052,7 +2052,9 @@ class MainActivity : AppCompatActivity() {
                 .setView(container)
                 .setPositiveButton(R.string.schedule_action) { _, _ ->
                     val targetDir = targetDirFor(result).apply { mkdirs() }
-                    val taskItems = selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl) }
+                    val sourceUrl = pendingSavedSourceUrl
+                    val taskItems = selected.map { DownloadTaskItem(it.index, it.title, it.url, it.thumbnailUrl, savedSourceUrl = sourceUrl, isPlaylist = result.isPlaylist) }
+                    pendingSavedSourceUrl = null
                     val forceWifi = chosenIdx == 4 || wifiCheck.isChecked
                     ScheduledDownloadWorker.enqueue(
                         context = this@MainActivity,
