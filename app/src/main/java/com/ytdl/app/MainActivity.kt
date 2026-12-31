@@ -1060,7 +1060,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateDashboardEmptyState() {
         val noActive = dashActiveRecyclerView.visibility != View.VISIBLE
         val noRecent = dashRecentRecyclerView.visibility != View.VISIBLE
-        dashEmptyState.visibility = if (noActive && noRecent) View.VISIBLE else View.GONE
+        val noResult = downloadButton.visibility != View.VISIBLE
+        dashEmptyState.visibility = if (noActive && noRecent && noResult) View.VISIBLE else View.GONE
     }
 
     private fun updateDashboardCounts(states: Collection<ItemState>) {
