@@ -128,7 +128,7 @@ class QueueAdapter(
                 holder.secondaryBtn.contentDescription = context.getString(R.string.queue_action_dismiss)
                 holder.secondaryBtn.setOnClickListener { onDismiss(index) }
             }
-            ItemStatus.DONE, ItemStatus.SKIPPED -> {
+            ItemStatus.DONE, ItemStatus.SKIPPED, ItemStatus.CANCELLED -> {
                 holder.actions.visibility = View.VISIBLE
                 holder.primaryBtn.visibility = View.GONE
                 holder.secondaryBtn.visibility = View.VISIBLE
@@ -148,7 +148,7 @@ class QueueAdapter(
         ItemStatus.QUEUED -> 3
         ItemStatus.FAILED -> 4
         ItemStatus.DONE -> 5
-        ItemStatus.SKIPPED -> 6
+        ItemStatus.SKIPPED, ItemStatus.CANCELLED -> 6
     }
 
     private fun statusText(context: android.content.Context, status: ItemStatus): String = when (status) {
@@ -158,7 +158,7 @@ class QueueAdapter(
         ItemStatus.RETRYING -> context.getString(R.string.queue_status_retrying)
         ItemStatus.DONE -> context.getString(R.string.queue_status_done)
         ItemStatus.FAILED -> context.getString(R.string.queue_status_failed)
-        ItemStatus.SKIPPED -> context.getString(R.string.queue_status_cancelled)
+        ItemStatus.SKIPPED, ItemStatus.CANCELLED -> context.getString(R.string.queue_status_cancelled)
     }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {

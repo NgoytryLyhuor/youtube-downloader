@@ -105,7 +105,7 @@ class PrivacyBackupManagerTest {
         val bytes = PrivacyBackupManager.encrypt(samplePayload(), "secret123".toCharArray())
         // header starts at byte 4 as JSON. Replace "version":1 with "version":9 to force unsupported version (same length).
         val text = String(bytes, Charsets.ISO_8859_1)
-        val patched = text.replace("\"version\":2", "\"version\":9")
+        val patched = text.replace("\"version\":3", "\"version\":9")
         val patchedBytes = patched.toByteArray(Charsets.ISO_8859_1)
         try {
             PrivacyBackupManager.decrypt(patchedBytes, "secret123".toCharArray())
@@ -161,5 +161,74 @@ class PrivacyBackupManagerTest {
         )
         val merged = SavedLinkStore.mergeEntries(existing, incoming)
         assertEquals(2, merged.size)
+    }
+
+    @Test
+    fun encryptDecrypt_v3_preservesExternalSubtitles() {
+        val srtContent = "1\n00:00:01,000 --> 00:00:03,000\nសួស្តី FlowSave\n"
+        val b64 = java.util.Base64.getEncoder().withoutPadding().encodeToString(srtContent.toByteArray(Charsets.UTF_8))
+        val payload = samplePayload().copy(
+            subtitles = listOf(
+                PrivacyBackupManager.BackupSubtitle(
+                    prefKey = "ext_sub_v1:/tmp/video.mp4",
+                    fileName = "khmer.srt",
+                    contentBase64 = b64
+                )
+            )
+        )
+        val bytes = PrivacyBackupManager.encrypt(payload, "secret123".toCharArray())
+        val restored = PrivacyBackupManager.decrypt(bytes, "secret123".toCharArray())
+        assertEquals(1, restored.subtitles.size)
+        assertEquals("khmer.srt", restored.subtitles[0].fileName)
+        val decoded = String(java.util.Base64.getDecoder().decode(restored.subtitles[0].contentBase64), Charsets.UTF_8)
+        assertEquals(srtContent, decoded)
+    }
+
+    @Test
+    fun decrypt_v1AndV2Payloads_remainCompatible() {
+        val v1 = samplePayload().copy(version = 1, settings = null, playerPrefs = emptyList(), subtitles = emptyList())
+        val v1Bytes = PrivacyBackupManager.encrypt(v1, "secret123".toCharArray())
+        val v1Restored = PrivacyBackupManager.decrypt(v1Bytes, "secret123".toCharArray())
+        assertEquals(1, v1Restored.savedLinks.size)
+        assertEquals(0, v1Restored.subtitles.size)
+
+        val v2 = samplePayload().copy(
+            version = 2,
+            settings = PrivacyBackupManager.BackupSettings(wifiOnly = true),
+            playerPrefs = listOf(PrivacyBackupManager.PlayerPrefEntry("speed_v1:/tmp/a.mp4", "float", "1.25")),
+            subtitles = emptyList()
+        )
+        val v2Bytes = PrivacyBackupManager.encrypt(v2, "secret123".toCharArray())
+        val v2Restored = PrivacyBackupManager.decrypt(v2Bytes, "secret123".toCharArray())
+        assertEquals(true, v2Restored.settings?.wifiOnly)
+        assertEquals(1, v2Restored.playerPrefs.size)
+        assertEquals(0, v2Restored.subtitles.size)
+    }
+
+    @Test
+    fun mergeAndReplace_v1AndV2Data_preservesOrReplacesCorrectly() {
+        val existingLinks = listOf(
+            SavedLink(id = "e1", url = "https://www.youtube.com/watch?v=existing111", title = "Existing")
+        )
+        val existingHistory = listOf(
+            HistoryEntry(url = "u1", title = "Old", platform = "YouTube", targetPath = "/tmp/old.mp4")
+        )
+        val v1 = samplePayload().copy(version = 1, settings = null, playerPrefs = emptyList(), subtitles = emptyList())
+        val v1Restored = PrivacyBackupManager.decrypt(
+            PrivacyBackupManager.encrypt(v1, "secret123".toCharArray()),
+            "secret123".toCharArray()
+        )
+
+        // Merge mode preserves existing + adds incoming
+        val mergedLinks = SavedLinkStore.mergeEntries(existingLinks, v1Restored.savedLinks)
+        val mergedHistory = DownloadHistoryStore.mergeEntries(existingHistory, v1Restored.downloadHistory)
+        assertEquals(2, mergedLinks.size)
+        assertEquals(2, mergedHistory.size)
+
+        // Replace mode uses only incoming
+        val replacedLinks = SavedLinkStore.mergeEntries(emptyList(), v1Restored.savedLinks)
+        val replacedHistory = DownloadHistoryStore.mergeEntries(emptyList(), v1Restored.downloadHistory)
+        assertEquals(1, replacedLinks.size)
+        assertEquals(1, replacedHistory.size)
     }
 }

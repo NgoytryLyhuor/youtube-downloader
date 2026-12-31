@@ -46,7 +46,7 @@ data class DownloadTaskItem(
     val isPlaylist: Boolean = false
 ) : Serializable
 
-enum class ItemStatus { QUEUED, DOWNLOADING, PAUSED, RETRYING, DONE, FAILED, SKIPPED }
+enum class ItemStatus { QUEUED, DOWNLOADING, PAUSED, RETRYING, DONE, FAILED, SKIPPED, CANCELLED }
 
 data class ItemState(
     val status: ItemStatus = ItemStatus.QUEUED,
@@ -249,7 +249,7 @@ class DownloadService : Service() {
                         st.status == ItemStatus.RETRYING
                     ) {
                         updated[idx] = st.copy(
-                            status = ItemStatus.SKIPPED,
+                            status = ItemStatus.CANCELLED,
                             message = "Cancelled",
                             speed = "",
                             etaSeconds = 0L
@@ -306,7 +306,7 @@ class DownloadService : Service() {
             ACTION_CANCEL_ITEM -> {
                 intent.getIntExtra(EXTRA_ITEM_INDEX, -1).takeIf { it >= 0 }?.let { index ->
                     val current = DownloadStateHolder.itemStates.value[index] ?: return@let
-                    if (current.status == ItemStatus.DONE || current.status == ItemStatus.SKIPPED) {
+                    if (current.status == ItemStatus.DONE || current.status == ItemStatus.SKIPPED || current.status == ItemStatus.CANCELLED) {
                         return@let
                     }
                     cancelledItems.add(index)
@@ -320,7 +320,7 @@ class DownloadService : Service() {
                     // Actively downloading items also throw ItemCancelledException in onProgress.
                     updateItemState(index) {
                         it.copy(
-                            status = ItemStatus.SKIPPED,
+                            status = ItemStatus.CANCELLED,
                             message = "Cancelled",
                             speed = "",
                             etaSeconds = 0L
@@ -365,7 +365,7 @@ class DownloadService : Service() {
             }
             ACTION_CLEAR_FINISHED -> {
                 val updated = DownloadStateHolder.itemStates.value
-                    .filterValues { it.status != ItemStatus.DONE && it.status != ItemStatus.SKIPPED }
+                    .filterValues { it.status != ItemStatus.DONE && it.status != ItemStatus.SKIPPED && it.status != ItemStatus.CANCELLED }
                 DownloadStateHolder.updateItems(updated)
                 persistStates(updated)
                 return START_STICKY
@@ -547,7 +547,7 @@ class DownloadService : Service() {
             val allDoneForSource = synchronized(persistLock) {
                 masterItems.values.filter { (it.savedSourceUrl ?: "") == src }.all { item ->
                     val st = itemStates[item.index]?.status
-                    st == ItemStatus.DONE || st == ItemStatus.SKIPPED
+                    st == ItemStatus.DONE || st == ItemStatus.SKIPPED || st == ItemStatus.CANCELLED
                 }
             }
             if (allDoneForSource) {
@@ -690,12 +690,13 @@ class DownloadService : Service() {
                             activeProgress.remove(item.index)
                             finishedCount.incrementAndGet()
                             val finalStatus = when {
-                                result.cancelled || item.index in cancelledItems -> ItemStatus.SKIPPED
+                                result.cancelled || item.index in cancelledItems -> ItemStatus.CANCELLED
                                 result.success -> ItemStatus.DONE
                                 else -> ItemStatus.FAILED
                             }
                             val finalMessage = when (finalStatus) {
-                                ItemStatus.SKIPPED -> "Cancelled"
+                                ItemStatus.CANCELLED -> "Cancelled"
+                                ItemStatus.SKIPPED -> "Skipped"
                                 ItemStatus.DONE -> "Saved"
                                 else -> result.error.ifBlank { "Download failed" }
                             }
@@ -717,7 +718,8 @@ class DownloadService : Service() {
                                     runCatching { SavedLinkStore.deleteByUrl(this@DownloadService, item.url) }
                                     maybeRemoveSavedSource(item.savedSourceUrl)
                                 }
-                                ItemStatus.SKIPPED -> DownloadLog.log("CANCEL[${item.index}/$total] ${item.title}")
+                                ItemStatus.CANCELLED -> DownloadLog.log("CANCEL[${item.index}/$total] ${item.title}")
+                                ItemStatus.SKIPPED -> DownloadLog.log("SKIP[${item.index}/$total] ${item.title}")
                                 else -> {
                                     DownloadLog.log("FAIL  [${item.index}/$total] ${item.title} :: ${result.error}")
                                     failed.add(item.title)
@@ -728,7 +730,8 @@ class DownloadService : Service() {
                             val done = finishedCount.get()
                             val message = when (finalStatus) {
                                 ItemStatus.DONE -> "Finished: ${item.title}\n$done of $total done ($overall%)"
-                                ItemStatus.SKIPPED -> "Cancelled: ${item.title}\n$done of $total done ($overall%)"
+                                ItemStatus.CANCELLED -> "Cancelled: ${item.title}\n$done of $total done ($overall%)"
+                                ItemStatus.SKIPPED -> "Skipped: ${item.title}\n$done of $total done ($overall%)"
                                 else -> "Failed: ${item.title}\n$done of $total done ($overall%)"
                             }
                             publish(message, overall, false)

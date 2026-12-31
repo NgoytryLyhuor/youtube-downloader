@@ -91,6 +91,9 @@ class PlaylistAdapter(
             ItemStatus.QUEUED -> {
                 showStatus(holder, context.getString(R.string.queue_status_queued), context.getColor(R.color.flow_text_muted))
             }
+            ItemStatus.CANCELLED -> {
+                showStatus(holder, context.getString(R.string.queue_status_cancelled), context.getColor(R.color.flow_text_muted))
+            }
             ItemStatus.DOWNLOADING -> {
                 showStatus(holder, "${state.percent}%", context.getColor(R.color.flow_accent_warm))
                 holder.progress.visibility = View.VISIBLE

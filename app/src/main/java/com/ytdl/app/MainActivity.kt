@@ -197,6 +197,10 @@ class MainActivity : AppCompatActivity() {
     private var currentLibViewMode: LibraryViewMode = LibraryViewMode.LIST
     private var libraryScanJob: kotlinx.coroutines.Job? = null
     private var durationSortJob: kotlinx.coroutines.Job? = null
+    private var recentRefreshJob: kotlinx.coroutines.Job? = null
+    private var currentQueueFilter: QueueStatusFilter = QueueStatusFilter.ALL
+    private var lastQueueStates: Map<Int, ItemState> = emptyMap()
+    private var lastCompletedCount: Int = -1
     private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
     private var lastDismissedClipboardUrl: String? = null
     private var pendingClipboardUrl: String? = null
@@ -490,12 +494,11 @@ class MainActivity : AppCompatActivity() {
         dashRecentRecyclerView.layoutManager = LinearLayoutManager(this)
         dashRecentRecyclerView.adapter = dashRecentAdapter
 
-        val openQueue: (View) -> Unit = { bottomNav.selectedItemId = R.id.nav_queue }
-        findViewById<View>(R.id.dashCardDownloading).setOnClickListener(openQueue)
-        findViewById<View>(R.id.dashCardWaiting).setOnClickListener(openQueue)
-        findViewById<View>(R.id.dashCardPaused).setOnClickListener(openQueue)
-        findViewById<View>(R.id.dashCardCompleted).setOnClickListener(openQueue)
-        findViewById<View>(R.id.dashCardFailed).setOnClickListener(openQueue)
+        findViewById<View>(R.id.dashCardDownloading).setOnClickListener { openQueueWithFilter(QueueStatusFilter.DOWNLOADING) }
+        findViewById<View>(R.id.dashCardWaiting).setOnClickListener { openQueueWithFilter(QueueStatusFilter.WAITING) }
+        findViewById<View>(R.id.dashCardPaused).setOnClickListener { openQueueWithFilter(QueueStatusFilter.PAUSED) }
+        findViewById<View>(R.id.dashCardCompleted).setOnClickListener { openQueueWithFilter(QueueStatusFilter.COMPLETED) }
+        findViewById<View>(R.id.dashCardFailed).setOnClickListener { openQueueWithFilter(QueueStatusFilter.FAILED) }
         dashViewLibraryBtn.setOnClickListener { bottomNav.selectedItemId = R.id.nav_library }
         dashOpenSavedBtn.setOnClickListener { bottomNav.selectedItemId = R.id.nav_saved }
         refreshDashboardRecentDownloads()
@@ -1037,6 +1040,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openQueueWithFilter(filter: QueueStatusFilter) {
+        currentQueueFilter = filter
+        bottomNav.selectedItemId = R.id.nav_queue
+        queueAdapter.submitStates(DownloadDashboardHelper.filterQueueStates(lastQueueStates, currentQueueFilter))
+    }
+
     private fun updateDashboardCounts(states: Collection<ItemState>) {
         val counts = DownloadDashboardHelper.computeCounts(states)
         dashCountDownloading.text = counts.downloading.toString()
@@ -1044,10 +1053,16 @@ class MainActivity : AppCompatActivity() {
         dashCountPaused.text = counts.paused.toString()
         dashCountCompleted.text = counts.completed.toString()
         dashCountFailed.text = counts.failed.toString()
+        if (lastCompletedCount >= 0 && counts.completed > lastCompletedCount) {
+            refreshDashboardRecentDownloads()
+            refreshStorageSummary()
+        }
+        lastCompletedCount = counts.completed
     }
 
     private fun refreshDashboardRecentDownloads() {
-        uiScope.launch {
+        recentRefreshJob?.cancel()
+        recentRefreshJob = uiScope.launch {
             val recent = withContext(Dispatchers.IO) {
                 DownloadDashboardHelper.filterRecentDownloads(DownloadHistoryStore.load(this@MainActivity), maxItems = 3)
             }
@@ -1348,7 +1363,8 @@ class MainActivity : AppCompatActivity() {
         val finishedCount = values.count { it.status == ItemStatus.DONE || it.status == ItemStatus.SKIPPED }
         val activeCount = downloadingCount + pausedCount + waitingCount
 
-        queueAdapter.submitStates(states)
+        lastQueueStates = states
+        queueAdapter.submitStates(DownloadDashboardHelper.filterQueueStates(states, currentQueueFilter))
         val activeStates = states.filterValues {
             it.status == ItemStatus.DOWNLOADING || it.status == ItemStatus.PAUSED ||
                 it.status == ItemStatus.RETRYING || it.status == ItemStatus.QUEUED
@@ -1356,7 +1372,6 @@ class MainActivity : AppCompatActivity() {
         dashActiveAdapter.submitStates(activeStates)
         dashActiveRecyclerView.visibility = if (activeStates.isEmpty()) View.GONE else View.VISIBLE
         updateDashboardCounts(states.values)
-        refreshDashboardRecentDownloads()
         queueBulkStrip.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
         queueEmptyContainer.visibility = if (states.isEmpty()) View.VISIBLE else View.GONE
         queueRecyclerView.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
@@ -1719,6 +1734,8 @@ class MainActivity : AppCompatActivity() {
                 libraryAdapter.clearSelection()
                 updateSelectionBar()
                 loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+                refreshStorageSummary()
+                refreshDashboardRecentDownloads()
                 val msg = if (failed == 0) {
                     getString(R.string.library_bulk_delete_success, deleted)
                 } else {
@@ -1861,6 +1878,8 @@ class MainActivity : AppCompatActivity() {
             }
             clearSkippedArchivePreviewIfNeeded()
             loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+            refreshStorageSummary()
+            refreshDashboardRecentDownloads()
             return
         }
         // Scoped Storage (Android 11+) can block direct deletion of media files; ask the system.

@@ -13,9 +13,14 @@ android {
         targetSdk = 34
         versionCode = 5
         versionName = "1.2.1"
+    }
 
-        ndk {
-            abiFilters += listOf("x86", "x86_64", "armeabi-v7a", "arm64-v8a")
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
         }
     }
 

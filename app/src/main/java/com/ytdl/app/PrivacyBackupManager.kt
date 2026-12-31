@@ -14,8 +14,10 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 object PrivacyBackupManager {
-    const val BACKUP_VERSION = 2
+    const val BACKUP_VERSION = 3
     const val MIN_SUPPORTED_VERSION = 1
+    const val MAX_SUBTITLE_FILE_BYTES = 10 * 1024 * 1024
+    const val MAX_TOTAL_SUBTITLE_BYTES = 50 * 1024 * 1024
     const val FILE_EXTENSION = ".flowsave-backup"
     private const val MAGIC = "FLOWSAVE_BACKUP"
     private const val KDF = "PBKDF2WithHmacSHA256"
@@ -45,13 +47,20 @@ object PrivacyBackupManager {
         val value: String
     )
 
+    data class BackupSubtitle(
+        val prefKey: String,
+        val fileName: String,
+        val contentBase64: String
+    )
+
     data class BackupPayload(
         val version: Int = BACKUP_VERSION,
         val createdAtMs: Long = System.currentTimeMillis(),
         val savedLinks: List<SavedLink> = emptyList(),
         val downloadHistory: List<HistoryEntry> = emptyList(),
         val settings: BackupSettings? = null,
-        val playerPrefs: List<PlayerPrefEntry> = emptyList()
+        val playerPrefs: List<PlayerPrefEntry> = emptyList(),
+        val subtitles: List<BackupSubtitle> = emptyList()
     )
 
     data class InspectResult(
@@ -82,11 +91,14 @@ object PrivacyBackupManager {
 
     fun exportToUri(context: Context, uri: android.net.Uri, password: CharArray): Result<InspectResult> {
         if (password.size < MIN_PASSWORD_LEN) return Result.failure(IllegalArgumentException("PASSWORD_TOO_SHORT"))
+        val playerPrefs = readPlayerPrefs(context)
+        val subtitles = readExternalSubtitles(playerPrefs)
         val payload = BackupPayload(
             savedLinks = SavedLinkStore.load(context),
             downloadHistory = DownloadHistoryStore.load(context),
             settings = readAppSettings(context),
-            playerPrefs = readPlayerPrefs(context)
+            playerPrefs = playerPrefs,
+            subtitles = subtitles
         )
         return runCatching {
             val bytes = encrypt(payload, password)
@@ -135,6 +147,7 @@ object PrivacyBackupManager {
             // Write saved links first? No - write both only after validation; if second fails, attempt rollback.
             val prevSaved = SavedLinkStore.load(context)
             val prevHistory = DownloadHistoryStore.load(context)
+            val prevPlayerPrefs = readPlayerPrefs(context)
             try {
                 SavedLinkStore.saveAll(context, finalSaved)
                 DownloadHistoryStore.replaceAll(context, finalHistory)
@@ -142,9 +155,13 @@ object PrivacyBackupManager {
                 if (payload.playerPrefs.isNotEmpty() || replaceExisting) {
                     applyPlayerPrefs(context, payload.playerPrefs, replaceExisting)
                 }
+                if (payload.subtitles.isNotEmpty()) {
+                    restoreExternalSubtitles(context, payload.subtitles, replaceExisting)
+                }
             } catch (t: Throwable) {
                 runCatching { SavedLinkStore.saveAll(context, prevSaved) }
                 runCatching { DownloadHistoryStore.replaceAll(context, prevHistory) }
+                runCatching { applyPlayerPrefs(context, prevPlayerPrefs, replaceExisting = true) }
                 throw t
             }
             ImportResult.Success(finalSaved.size, finalHistory.size, payload.version, payload.createdAtMs)
@@ -269,6 +286,15 @@ object PrivacyBackupManager {
                 }
             }))
         }
+        if (payload.subtitles.isNotEmpty()) {
+            root.put("subtitles", JSONArray(payload.subtitles.map { s ->
+                JSONObject().apply {
+                    put("prefKey", s.prefKey)
+                    put("fileName", s.fileName)
+                    put("contentBase64", s.contentBase64)
+                }
+            }))
+        }
         // Explicitly no cookies / tokens / passwords.
         return root.toString()
     }
@@ -313,14 +339,106 @@ object PrivacyBackupManager {
         } else {
             emptyList()
         }
+        val subsArr = root.optJSONArray("subtitles")
+        val subtitles = if (subsArr != null) {
+            (0 until subsArr.length()).mapNotNull { i ->
+                val o = subsArr.optJSONObject(i) ?: return@mapNotNull null
+                val pk = o.optString("prefKey")
+                val fn = o.optString("fileName")
+                val b64 = o.optString("contentBase64")
+                if (pk.isNotEmpty() && fn.isNotEmpty() && b64.isNotEmpty()) BackupSubtitle(pk, fn, b64) else null
+            }
+        } else {
+            emptyList()
+        }
         return BackupPayload(
             version = version,
             createdAtMs = createdAtMs,
             savedLinks = saved,
             downloadHistory = history,
             settings = settings,
-            playerPrefs = playerPrefs
+            playerPrefs = playerPrefs,
+            subtitles = subtitles
         )
+    }
+
+    private fun readExternalSubtitles(playerPrefs: List<PlayerPrefEntry>): List<BackupSubtitle> {
+        val result = ArrayList<BackupSubtitle>()
+        var totalBytes = 0L
+        for (entry in playerPrefs) {
+            if (!entry.key.startsWith("ext_sub_v1:") || entry.type != "string") continue
+            val file = File(entry.value)
+            if (!file.isFile || !file.exists()) continue
+            if (!PlayerPreferences.isSupportedSubtitleFileName(file.name)) continue
+            val len = file.length()
+            if (len <= 0L || len > MAX_SUBTITLE_FILE_BYTES) continue
+            if (totalBytes + len > MAX_TOTAL_SUBTITLE_BYTES) break
+            val bytes = runCatching { file.readBytes() }.getOrNull() ?: continue
+            totalBytes += bytes.size
+            result.add(BackupSubtitle(entry.key, file.name, base64Encode(bytes)))
+        }
+        return result
+    }
+
+    private fun restoreExternalSubtitles(context: Context, subtitles: List<BackupSubtitle>, replaceExisting: Boolean) {
+        val subDir = File(context.filesDir, "player-subtitles").apply { if (!exists()) mkdirs() }
+        val subDirCanonical = runCatching { subDir.canonicalPath }.getOrDefault(subDir.absolutePath)
+        val stagingDir = File(context.filesDir, "player-subtitles-staging-${System.currentTimeMillis()}").apply { mkdirs() }
+        val backupDir = File(context.filesDir, "player-subtitles-bak-${System.currentTimeMillis()}").apply { mkdirs() }
+        val prefs = context.getSharedPreferences(PlayerPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        val stagedFiles = ArrayList<Triple<String, File, File>>() // prefKey, stagedFile, destFile
+        var totalBytes = 0L
+
+        try {
+            for (sub in subtitles) {
+                val safeName = File(sub.fileName).name
+                if (safeName != sub.fileName || safeName.contains("..") || !PlayerPreferences.isSupportedSubtitleFileName(safeName)) continue
+                if (sub.contentBase64.length > MAX_SUBTITLE_FILE_BYTES * 2) continue
+                if (!replaceExisting && prefs.contains(sub.prefKey)) {
+                    val existingPath = prefs.getString(sub.prefKey, null)
+                    if (existingPath != null && File(existingPath).isFile) continue
+                }
+                val bytes = runCatching { base64Decode(sub.contentBase64) }.getOrNull() ?: continue
+                if (bytes.size > MAX_SUBTITLE_FILE_BYTES || totalBytes + bytes.size > MAX_TOTAL_SUBTITLE_BYTES) continue
+                val dest = File(subDir, safeName)
+                val destCanonical = runCatching { dest.canonicalPath }.getOrDefault(dest.absolutePath)
+                if (!destCanonical.startsWith(subDirCanonical + File.separator)) continue
+
+                val staged = File(stagingDir, safeName)
+                staged.writeBytes(bytes)
+                totalBytes += bytes.size
+                stagedFiles.add(Triple(sub.prefKey, staged, dest))
+            }
+
+            // Back up any existing destination files before committing staged files.
+            val backedUp = ArrayList<Pair<File, File>>() // backupFile, originalDest
+            val committed = ArrayList<File>()
+            try {
+                for ((_, staged, dest) in stagedFiles) {
+                    if (dest.exists()) {
+                        val bak = File(backupDir, dest.name)
+                        dest.copyTo(bak, overwrite = true)
+                        backedUp.add(bak to dest)
+                    }
+                    staged.copyTo(dest, overwrite = true)
+                    committed.add(dest)
+                }
+                val editor = prefs.edit()
+                for ((prefKey, _, dest) in stagedFiles) {
+                    editor.putString(prefKey, dest.absolutePath)
+                }
+                if (!editor.commit()) {
+                    throw IllegalStateException("Failed to commit subtitle preferences")
+                }
+            } catch (t: Throwable) {
+                committed.forEach { runCatching { it.delete() } }
+                backedUp.forEach { (bak, orig) -> runCatching { bak.copyTo(orig, overwrite = true) } }
+                throw t
+            }
+        } finally {
+            runCatching { stagingDir.deleteRecursively() }
+            runCatching { backupDir.deleteRecursively() }
+        }
     }
 
     private fun readAppSettings(context: Context): BackupSettings {
