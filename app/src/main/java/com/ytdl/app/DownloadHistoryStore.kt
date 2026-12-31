@@ -38,6 +38,10 @@ object DownloadHistoryStore {
         prefs(context).edit().putString(KEY_ENTRIES, toJson(updated)).apply()
     }
 
+    fun replaceAll(context: Context, entries: List<HistoryEntry>) {
+        prefs(context).edit().putString(KEY_ENTRIES, toJson(entries.take(MAX_ENTRIES))).apply()
+    }
+
     fun clear(context: Context) {
         prefs(context).edit().remove(KEY_ENTRIES).apply()
     }
@@ -49,6 +53,17 @@ object DownloadHistoryStore {
     ): List<HistoryEntry> {
         val filtered = existing.filterNot { it.url == entry.url && it.targetPath == entry.targetPath }
         return (listOf(entry) + filtered).take(maxEntries.coerceAtLeast(1))
+    }
+
+    fun mergeEntries(existing: List<HistoryEntry>, incoming: List<HistoryEntry>, maxEntries: Int = MAX_ENTRIES): List<HistoryEntry> {
+        val merged = LinkedHashMap<String, HistoryEntry>()
+        fun key(e: HistoryEntry) = e.url + "\u0000" + e.targetPath
+        for (entry in existing + incoming) {
+            val k = key(entry)
+            val current = merged[k]
+            merged[k] = if (current == null || entry.completedAtMs >= current.completedAtMs) entry else current
+        }
+        return merged.values.sortedByDescending { it.completedAtMs }.take(maxEntries.coerceAtLeast(1))
     }
 
     fun toJson(entries: List<HistoryEntry>): String {
@@ -71,24 +86,37 @@ object DownloadHistoryStore {
 
     fun fromJson(raw: String?): List<HistoryEntry> {
         if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            val result = ArrayList<HistoryEntry>(arr.length())
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val url = obj.optString("url").trim()
-                if (url.isEmpty()) continue
-                result += HistoryEntry(
-                    url = url,
-                    title = obj.optString("title"),
-                    platform = obj.optString("platform"),
-                    targetPath = obj.optString("targetPath"),
-                    thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null },
-                    quality = obj.optString("quality", "1080p").ifBlank { "1080p" },
-                    completedAtMs = obj.optLong("completedAtMs", 0L)
-                )
+        return runCatching { parseJsonArray(JSONArray(raw), strict = false) }.getOrDefault(emptyList())
+    }
+
+    fun fromJsonStrict(raw: String?): List<HistoryEntry>? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching { parseJsonArray(JSONArray(raw), strict = true) }.getOrNull()
+    }
+
+    private fun parseJsonArray(arr: JSONArray, strict: Boolean): List<HistoryEntry> {
+        val result = ArrayList<HistoryEntry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i)
+            if (obj == null) {
+                if (strict) throw IllegalArgumentException("Invalid history entry")
+                continue
             }
-            result
-        }.getOrDefault(emptyList())
+            val url = obj.optString("url").trim()
+            if (url.isEmpty()) {
+                if (strict) throw IllegalArgumentException("Missing URL")
+                continue
+            }
+            result += HistoryEntry(
+                url = url,
+                title = obj.optString("title"),
+                platform = obj.optString("platform"),
+                targetPath = obj.optString("targetPath"),
+                thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null },
+                quality = obj.optString("quality", "1080p").ifBlank { "1080p" },
+                completedAtMs = obj.optLong("completedAtMs", 0L)
+            )
+        }
+        return result
     }
 }

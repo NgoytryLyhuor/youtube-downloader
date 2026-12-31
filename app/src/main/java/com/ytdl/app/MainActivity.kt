@@ -1,4 +1,4 @@
-package com.ytdl.app
+﻿package com.ytdl.app
 
 import android.Manifest
 import android.content.ClipboardManager
@@ -129,6 +129,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exportLogButton: Button
     private lateinit var viewLogButton: Button
     private lateinit var clearHistoryButton: Button
+    private lateinit var exportBackupButton: Button
+    private lateinit var importBackupButton: Button
+    private lateinit var manageLegacyBackupButton: Button
     private lateinit var storageSummaryText: TextView
     private lateinit var storageUsageBar: ProgressBar
     private lateinit var cleanTempButton: Button
@@ -144,6 +147,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var importCookiesButton: Button
     private lateinit var clearCookiesButton: Button
     private lateinit var lanShareStatusText: TextView
+    private lateinit var lanShareAuthText: TextView
+    private lateinit var lanShareWarningText: TextView
     private lateinit var lanShareToggleButton: Button
     private lateinit var lanShareCopyButton: Button
     private var lanShareServer: LanShareServer? = null
@@ -210,6 +215,46 @@ class MainActivity : AppCompatActivity() {
         AppSettings.setFolderMode(this, AppSettings.FOLDER_MODE_CUSTOM)
         refreshFolderSettingsUi()
         Toast.makeText(this, getString(R.string.settings_folder_updated, resolved.absolutePath), Toast.LENGTH_SHORT).show()
+    }
+
+    private var pendingBackupExportPassword: CharArray? = null
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val password = pendingBackupExportPassword
+        pendingBackupExportPassword = null
+        if (uri == null) {
+            password?.fill('\u0000')
+            return@registerForActivityResult
+        }
+        if (password == null) return@registerForActivityResult
+        uiScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                PrivacyBackupManager.exportToUri(this@MainActivity, uri, password)
+            }
+            password.fill('\u0000')
+            result.onSuccess { info ->
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.backup_export_success, info.savedLinksCount, info.historyCount),
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onFailure { e ->
+                val msg = when (e.message) {
+                    "PASSWORD_TOO_SHORT" -> getString(R.string.backup_password_short)
+                    else -> getString(R.string.backup_export_failed, e.message ?: getString(R.string.backup_error_unknown))
+                }
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        promptImportBackupPassword(uri)
     }
 
     private val cookiesPickerLauncher = registerForActivityResult(
@@ -448,6 +493,9 @@ class MainActivity : AppCompatActivity() {
         exportLogButton = findViewById(R.id.exportLogButton)
         viewLogButton = findViewById(R.id.viewLogButton)
         clearHistoryButton = findViewById(R.id.clearHistoryButton)
+        exportBackupButton = findViewById(R.id.exportBackupButton)
+        importBackupButton = findViewById(R.id.importBackupButton)
+        manageLegacyBackupButton = findViewById(R.id.manageLegacyBackupButton)
         storageSummaryText = findViewById(R.id.storageSummaryText)
         storageUsageBar = findViewById(R.id.storageUsageBar)
         cleanTempButton = findViewById(R.id.cleanTempButton)
@@ -463,6 +511,8 @@ class MainActivity : AppCompatActivity() {
         importCookiesButton = findViewById(R.id.importCookiesButton)
         clearCookiesButton = findViewById(R.id.clearCookiesButton)
         lanShareStatusText = findViewById(R.id.lanShareStatusText)
+        lanShareAuthText = findViewById(R.id.lanShareAuthText)
+        lanShareWarningText = findViewById(R.id.lanShareWarningText)
         lanShareToggleButton = findViewById(R.id.lanShareToggleButton)
         lanShareCopyButton = findViewById(R.id.lanShareCopyButton)
 
@@ -793,6 +843,9 @@ class MainActivity : AppCompatActivity() {
         exportLogButton.setOnClickListener { exportDownloadLog() }
         viewLogButton.setOnClickListener { showDownloadLog() }
         clearHistoryButton.setOnClickListener { confirmClearHistory() }
+        exportBackupButton.setOnClickListener { startEncryptedBackupExport() }
+        importBackupButton.setOnClickListener { startEncryptedBackupImport() }
+        manageLegacyBackupButton.setOnClickListener { showLegacyBackupManager() }
         cleanTempButton.setOnClickListener { confirmCleanTempFiles() }
         whatsNewButton.setOnClickListener { showWhatsNewDialog() }
 
@@ -932,7 +985,7 @@ class MainActivity : AppCompatActivity() {
         val status = getString(
             if (outdated) R.string.settings_engine_outdated else R.string.settings_engine_up_to_date
         )
-        engineVersionText.text = "${getString(R.string.settings_engine_label, version)} · $status"
+        engineVersionText.text = "${getString(R.string.settings_engine_label, version)} 쨌 $status"
         engineVersionText.setTextColor(
             getColor(if (outdated) R.color.flow_accent_warm else R.color.flow_text_muted)
         )
@@ -1158,7 +1211,7 @@ class MainActivity : AppCompatActivity() {
         queueSummary.text = if (summaryParts.isEmpty()) {
             getString(R.string.queue_summary_empty)
         } else {
-            summaryParts.joinToString(" · ")
+            summaryParts.joinToString(" 쨌 ")
         }
 
         queuePauseButton.isEnabled = (downloadingCount + waitingCount) > 0
@@ -1216,7 +1269,7 @@ class MainActivity : AppCompatActivity() {
         handleWidgetAction(intent)
     }
 
-    /** Handles "Share → FlowSave" and supported links opened with the app. */
+    /** Handles "Share ??FlowSave" and supported links opened with the app. */
     private fun handleSharedLink(intent: Intent?): Boolean {
         val rawText = when (intent?.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
@@ -1589,7 +1642,7 @@ class MainActivity : AppCompatActivity() {
         if (parts.isEmpty()) {
             urlBatchSummary.visibility = View.GONE
         } else {
-            urlBatchSummary.text = parts.joinToString(" · ")
+            urlBatchSummary.text = parts.joinToString(" 쨌 ")
             urlBatchSummary.setTextColor(
                 getColor(if (batch.validUrls.isEmpty()) R.color.flow_accent_warm else R.color.flow_text_muted)
             )
@@ -1634,7 +1687,7 @@ class MainActivity : AppCompatActivity() {
                         currentResult = result
                         adapter.submitList(result.items)
                         val platform = YouTubeUrl.platformLabel(url)
-                        val prefix = if (platform.isNotEmpty()) "$platform · " else ""
+                        val prefix = if (platform.isNotEmpty()) "$platform 쨌 " else ""
                         headerTitle.text = if (result.isPlaylist) {
                             "${prefix}Playlist: ${result.title} (${result.items.size} videos)"
                         } else {
@@ -1691,7 +1744,7 @@ class MainActivity : AppCompatActivity() {
                     )
                     currentResult = batchResult
                     adapter.submitList(collected)
-                    headerTitle.text = "Batch · ${collected.size} video(s) ready"
+                    headerTitle.text = "Batch 쨌 ${collected.size} video(s) ready"
                     downloadEmptyContainer.visibility = View.GONE
                     playlistControls.visibility = View.VISIBLE
                     recyclerView.visibility = View.VISIBLE
@@ -1704,7 +1757,7 @@ class MainActivity : AppCompatActivity() {
                         if (failedNotes.isNotEmpty()) add("${failedNotes.size} failed")
                         if (batch.invalidLines.isNotEmpty()) add("${batch.invalidLines.size} unsupported skipped")
                     }
-                    setBusy(false, notes.joinToString(" · "))
+                    setBusy(false, notes.joinToString(" 쨌 "))
                 }
             }
         }
@@ -1859,6 +1912,257 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
+    private fun startEncryptedBackupExport() {
+        val pw = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.backup_password_hint)
+        }
+        val pw2 = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.backup_password_confirm_hint)
+        }
+        val show = android.widget.CheckBox(this).apply { text = getString(R.string.backup_password_show) }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(pw)
+            addView(pw2)
+            addView(show)
+        }
+        show.setOnCheckedChangeListener { _, checked ->
+            val type = if (checked) android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            pw.inputType = type; pw2.inputType = type
+            pw.setSelection(pw.text?.length ?: 0); pw2.setSelection(pw2.text?.length ?: 0)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_backup_export)
+            .setView(container)
+            .setPositiveButton(R.string.settings_backup_export) { _, _ ->
+                val a = pw.text?.toString().orEmpty()
+                val b = pw2.text?.toString().orEmpty()
+                when {
+                    a.length < 6 -> Toast.makeText(this, R.string.backup_password_short, Toast.LENGTH_LONG).show()
+                    a != b -> Toast.makeText(this, R.string.backup_password_mismatch, Toast.LENGTH_LONG).show()
+                    else -> {
+                        pendingBackupExportPassword = a.toCharArray()
+                        exportBackupLauncher.launch(PrivacyBackupManager.suggestedFileName())
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel) { _, _ -> }
+            .show()
+    }
+
+    private fun startEncryptedBackupImport() {
+        importBackupLauncher.launch(arrayOf("*/*"))
+    }
+
+    private fun promptImportBackupPassword(uri: android.net.Uri) {
+        val pw = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.backup_password_hint)
+        }
+        val show = android.widget.CheckBox(this).apply { text = getString(R.string.backup_password_show) }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(pw); addView(show)
+        }
+        show.setOnCheckedChangeListener { _, checked ->
+            pw.inputType = if (checked) android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            pw.setSelection(pw.text?.length ?: 0)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.backup_import_title)
+            .setView(container)
+            .setPositiveButton(R.string.settings_backup_import) { _, _ ->
+                val pass = pw.text?.toString().orEmpty()
+                if (pass.isEmpty()) {
+                    Toast.makeText(this, R.string.backup_password_required, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val password = pass.toCharArray()
+                uiScope.launch {
+                    val inspect = withContext(Dispatchers.IO) { PrivacyBackupManager.inspectUri(this@MainActivity, uri, password.copyOf()) }
+                    if (inspect.isFailure) {
+                        password.fill('\u0000')
+                        showBackupImportError(inspect.exceptionOrNull())
+                        return@launch
+                    }
+                    val info = inspect.getOrNull() ?: run { password.fill('\u0000'); return@launch }
+                    val whenText = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(info.createdAtMs))
+                    val summary = getString(R.string.backup_inspect_summary, info.version, whenText, info.savedLinksCount, info.historyCount)
+                    val options = arrayOf(getString(R.string.backup_import_merge), getString(R.string.backup_import_replace))
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(R.string.backup_import_title)
+                        .setMessage(summary + "\n\n" + getString(R.string.backup_import_choose_mode))
+                        .setItems(options) { _, which ->
+                            val replace = which == 1
+                            if (replace) {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle(R.string.backup_import_title)
+                                    .setMessage(R.string.backup_import_replace_confirm)
+                                    .setPositiveButton(R.string.backup_import_replace) { _, _ -> runBackupImport(uri, password, true) }
+                                    .setNegativeButton(R.string.cancel) { _, _ -> password.fill('\u0000') }
+                                    .show()
+                            } else {
+                                runBackupImport(uri, password, false)
+                            }
+                        }
+                        .setNegativeButton(R.string.cancel) { _, _ -> password.fill('\u0000') }
+                        .show()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun runBackupImport(uri: android.net.Uri, password: CharArray, replaceExisting: Boolean) {
+        uiScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                PrivacyBackupManager.importFromUri(this@MainActivity, uri, password, replaceExisting)
+            }
+            password.fill('\u0000')
+            when (result) {
+                is PrivacyBackupManager.ImportResult.Success -> {
+                    val whenText = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(result.createdAtMs))
+                    loadSavedLinks()
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.backup_import_success, result.version, whenText, result.restoredSavedLinks, result.restoredHistory),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                is PrivacyBackupManager.ImportResult.Failure -> showBackupImportErrorCode(result.error)
+            }
+        }
+    }
+
+    private fun showBackupImportError(e: Throwable?) {
+        val msg = when ((e as? RuntimeException)?.message) {
+            "WRONG_PASSWORD_OR_TAMPERED" -> R.string.backup_error_wrong_password
+            "UNSUPPORTED_VERSION" -> R.string.backup_error_unsupported_version
+            "CORRUPTED" -> R.string.backup_error_corrupted
+            "INVALID_FORMAT" -> R.string.backup_error_invalid_format
+            else -> R.string.backup_error_invalid_format
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    private fun showBackupImportErrorCode(error: PrivacyBackupManager.Error) {
+        val msg = when (error) {
+            PrivacyBackupManager.Error.WRONG_PASSWORD_OR_TAMPERED -> R.string.backup_error_wrong_password
+            PrivacyBackupManager.Error.INVALID_FORMAT -> R.string.backup_error_invalid_format
+            PrivacyBackupManager.Error.UNSUPPORTED_VERSION -> R.string.backup_error_unsupported_version
+            PrivacyBackupManager.Error.CORRUPTED -> R.string.backup_error_corrupted
+            PrivacyBackupManager.Error.STORAGE -> R.string.backup_error_storage
+            PrivacyBackupManager.Error.PASSWORD_TOO_SHORT -> R.string.backup_password_short
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    private fun showLegacyBackupManager() {
+        uiScope.launch {
+            val migration = withContext(Dispatchers.IO) { SavedLinkStore.detectLegacyMigration(this@MainActivity) }
+            if (migration.discoveredFiles.isEmpty()) {
+                Toast.makeText(this@MainActivity, R.string.legacy_backup_none, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val message = buildString {
+                append(getString(R.string.legacy_backup_found, migration.discoveredFiles.size))
+                if (migration.corruptedFiles.isNotEmpty()) {
+                    append("\n\n")
+                    append(getString(R.string.legacy_backup_corrupt))
+                }
+                append("\n\n")
+                append(migration.discoveredFiles.joinToString("\n") { "• ${it.name}" })
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(R.string.legacy_backup_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.legacy_backup_import) { _, _ -> importLegacyBackups(migration) }
+                .setNeutralButton(R.string.legacy_backup_delete) { _, _ ->
+                    confirmDeleteLegacyBackups(migration.discoveredFiles.size, allowDelete = migration.alreadyImported)
+                }
+                .setNegativeButton(R.string.close, null)
+                .show()
+        }
+    }
+
+    private fun importLegacyBackups(migration: LegacySavedLinksMigration) {
+        if (migration.recoveredEntries.isEmpty()) {
+            Toast.makeText(this, R.string.legacy_backup_import_none, Toast.LENGTH_LONG).show()
+            return
+        }
+        val options = arrayOf(getString(R.string.backup_import_merge), getString(R.string.backup_import_replace))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.legacy_backup_title)
+            .setItems(options) { _, which ->
+                val replace = which == 1
+                val doImport = {
+                    uiScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { SavedLinkStore.importLegacyData(this@MainActivity, replaceExisting = replace, migration = migration) }
+                        }
+                        result.onSuccess { merged ->
+                            loadSavedLinks()
+                            Toast.makeText(this@MainActivity, getString(R.string.legacy_backup_imported, merged.size), Toast.LENGTH_LONG).show()
+                            // Offer deletion only after successful migration and explicit confirmation.
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle(R.string.legacy_backup_title)
+                                .setMessage(getString(R.string.legacy_backup_delete_confirm, migration.discoveredFiles.size))
+                                .setPositiveButton(R.string.legacy_backup_delete) { _, _ ->
+                                    uiScope.launch {
+                                        val deleted = withContext(Dispatchers.IO) { SavedLinkStore.deleteLegacyBackupFiles(this@MainActivity) }
+                                        Toast.makeText(this@MainActivity, getString(R.string.legacy_backup_deleted, deleted), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                                .setNegativeButton(R.string.cancel, null)
+                                .show()
+                        }.onFailure {
+                            Toast.makeText(this@MainActivity, R.string.backup_error_corrupted, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                if (replace) {
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.backup_import_replace_confirm)
+                        .setMessage(R.string.backup_import_replace_confirm)
+                        .setPositiveButton(R.string.backup_import_replace) { _, _ -> doImport() }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                } else {
+                    doImport()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmDeleteLegacyBackups(count: Int, allowDelete: Boolean) {
+        if (!allowDelete) {
+            Toast.makeText(this, R.string.legacy_backup_found, Toast.LENGTH_LONG).show()
+            // Do not delete before successful migration/import.
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.legacy_backup_title)
+            .setMessage(getString(R.string.legacy_backup_delete_confirm, count))
+            .setPositiveButton(R.string.legacy_backup_delete) { _, _ ->
+                uiScope.launch {
+                    val deleted = withContext(Dispatchers.IO) { SavedLinkStore.deleteLegacyBackupFiles(this@MainActivity) }
+                    val msg = if (deleted > 0) getString(R.string.legacy_backup_deleted, deleted) else getString(R.string.legacy_backup_delete_none)
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun confirmClearHistory() {
         AlertDialog.Builder(this)
             .setTitle(R.string.clear_history_title)
@@ -1891,10 +2195,7 @@ class MainActivity : AppCompatActivity() {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, "FlowSave download log")
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    "Download log saved to: ${file.absolutePath}"
-                )
+                putExtra(Intent.EXTRA_TEXT, "FlowSave diagnostic log (sanitized).")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(Intent.createChooser(share, getString(R.string.save_share_log)))
@@ -2091,7 +2392,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val labels = entries.map { entry ->
-            val plat = if (entry.platform.isNotBlank()) "${entry.platform} · " else ""
+            val plat = if (entry.platform.isNotBlank()) "${entry.platform} 쨌 " else ""
             val title = entry.title.ifBlank { entry.url }
             "$plat$title (${entry.quality})"
         }.toTypedArray()
@@ -2154,7 +2455,12 @@ class MainActivity : AppCompatActivity() {
         val server = LanShareServer(getBaseDownloadDir(), LanShareServer.DEFAULT_PORT)
         if (server.start()) {
             lanShareServer = server
-            lanShareUrl = "http://$ip:${server.port}"
+            lanShareUrl = server.buildShareUrl(ip)
+            if (lanShareUrl == null) {
+                server.stop()
+                lanShareServer = null
+                Toast.makeText(this, getString(R.string.settings_lan_error), Toast.LENGTH_SHORT).show()
+            }
         } else {
             Toast.makeText(this, getString(R.string.settings_lan_error), Toast.LENGTH_SHORT).show()
         }
@@ -2162,13 +2468,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshLanShareUi() {
-        val running = lanShareServer?.isRunning == true && !lanShareUrl.isNullOrBlank()
+        val server = lanShareServer
+        val running = server?.isRunning == true && !lanShareUrl.isNullOrBlank()
         if (running) {
-            lanShareStatusText.text = getString(R.string.settings_lan_running, lanShareUrl)
+            val expiresAt = server?.sessionExpiresAt() ?: 0L
+            val expiryText = if (expiresAt > 0L) {
+                android.text.format.DateFormat.format("HH:mm", java.util.Date(expiresAt)).toString()
+            } else {
+                "--:--"
+            }
+            val ip = LanShareServer.findLocalIpAddress() ?: "device"
+            lanShareStatusText.text = getString(R.string.settings_lan_running, "http://$ip:${server?.port ?: LanShareServer.DEFAULT_PORT}/")
+            lanShareAuthText.text = getString(R.string.settings_lan_auth_status, expiryText)
+            lanShareAuthText.visibility = View.VISIBLE
+            lanShareWarningText.visibility = View.VISIBLE
             lanShareToggleButton.text = getString(R.string.settings_lan_stop)
             lanShareCopyButton.visibility = View.VISIBLE
         } else {
             lanShareStatusText.text = getString(R.string.settings_lan_desc)
+            lanShareAuthText.text = getString(R.string.settings_lan_auth_off)
+            lanShareAuthText.visibility = View.VISIBLE
+            lanShareWarningText.visibility = View.GONE
             lanShareToggleButton.text = getString(R.string.settings_lan_start)
             lanShareCopyButton.visibility = View.GONE
         }
@@ -2181,3 +2501,5 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 }
+
+

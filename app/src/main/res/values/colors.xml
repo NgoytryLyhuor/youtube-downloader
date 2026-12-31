@@ -18,6 +18,7 @@
     <color name="flow_btn_teal_start">#097E64</color>
     <color name="flow_btn_teal_end">#065E4B</color>
     <color name="flow_accent_warm">#9E5A08</color>
+    <color name="flow_warning">#9E5A08</color>
     <color name="flow_danger">#C42838</color>
     <color name="flow_danger_bg">#1AC42838</color>
     <color name="flow_text_secondary">#3C4863</color>

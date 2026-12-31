@@ -1,4 +1,4 @@
-package com.ytdl.app
+﻿package com.ytdl.app
 
 import java.io.BufferedReader
 import java.io.File
@@ -11,6 +11,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.concurrent.Executors
 
 /**
@@ -19,11 +21,16 @@ import java.util.concurrent.Executors
  */
 class LanShareServer(
     private val rootDir: File,
-    val port: Int = DEFAULT_PORT
+    val port: Int = DEFAULT_PORT,
+    private val sessionTtlMs: Long = DEFAULT_SESSION_TTL_MS,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() }
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
+        const val DEFAULT_SESSION_TTL_MS: Long = 60L * 60L * 1000L
+        const val TOKEN_QUERY_PARAM = "t"
         private const val CHUNK_SIZE = 64 * 1024
+        private const val TOKEN_BYTES = 32
 
         fun findLocalIpAddress(): String? = runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
@@ -74,7 +81,47 @@ class LanShareServer(
             .replace("\"", "&quot;")
             .replace("'", "&#39;")
 
-        fun buildHtmlListing(rootDir: File, files: List<File>): String {
+        fun generateToken(random: SecureRandom = SecureRandom()): String {
+            val bytes = ByteArray(TOKEN_BYTES)
+            random.nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        fun constantTimeEquals(expected: String, actual: String): Boolean {
+            val expectedBytes = expected.toByteArray(Charsets.UTF_8)
+            val actualBytes = actual.toByteArray(Charsets.UTF_8)
+            return MessageDigest.isEqual(expectedBytes, actualBytes)
+        }
+
+        fun extractTokenFromQuery(rawQuery: String?): String? {
+            if (rawQuery.isNullOrBlank()) return null
+            for (part in rawQuery.split('&')) {
+                if (part.isEmpty()) continue
+                val eq = part.indexOf('=')
+                val rawKey = if (eq >= 0) part.substring(0, eq) else part
+                val rawValue = if (eq >= 0) part.substring(eq + 1) else ""
+                val key = runCatching { URLDecoder.decode(rawKey, "UTF-8") }.getOrNull() ?: continue
+                if (key != TOKEN_QUERY_PARAM) continue
+                val value = runCatching { URLDecoder.decode(rawValue, "UTF-8") }.getOrNull() ?: return null
+                return value.takeIf { it.isNotBlank() }
+            }
+            return null
+        }
+
+        fun extractTokenFromHeaders(headers: Map<String, String>, rawQuery: String?): String? {
+            extractTokenFromQuery(rawQuery)?.let { return it }
+            val auth = headers["authorization"] ?: return null
+            val prefix = "Bearer "
+            if (!auth.startsWith(prefix, ignoreCase = true)) return null
+            return auth.substring(prefix.length).trim().takeIf { it.isNotEmpty() }
+        }
+
+        fun buildAuthenticatedPath(path: String, token: String): String {
+            val encoded = URLEncoder.encode(token, "UTF-8")
+            return if (path.contains('?')) "$path&$TOKEN_QUERY_PARAM=$encoded" else "$path?$TOKEN_QUERY_PARAM=$encoded"
+        }
+
+        fun buildHtmlListing(rootDir: File, files: List<File>, token: String): String {
             val rootPrefix = rootDir.canonicalPath.trimEnd(File.separatorChar) + File.separatorChar
             val rows = if (files.isEmpty()) {
                 "<p style=\"color:#9aa3b8\">No MP4 videos found yet.</p>"
@@ -84,6 +131,8 @@ class LanShareServer(
                     val encoded = rel.split('/').joinToString("/") {
                         URLEncoder.encode(it, "UTF-8").replace("+", "%20")
                     }
+                    val streamHref = escapeHtml(buildAuthenticatedPath("/stream/$encoded", token))
+                    val downloadHref = escapeHtml(buildAuthenticatedPath("/download/$encoded", token))
                     val size = PlaylistParser.formatFileSize(file.length())
                     """
                     <div class="card">
@@ -92,8 +141,8 @@ class LanShareServer(
                         <div class="sub">${escapeHtml(rel)} · $size</div>
                       </div>
                       <div class="actions">
-                        <a class="btn" href="/stream/$encoded" target="_blank">Play</a>
-                        <a class="btn primary" href="/download/$encoded">Download</a>
+                        <a class="btn" href="$streamHref" target="_blank">Play</a>
+                        <a class="btn primary" href="$downloadHref">Download</a>
                       </div>
                     </div>
                     """.trimIndent()
@@ -132,12 +181,16 @@ class LanShareServer(
     private val pool = Executors.newCachedThreadPool()
     @Volatile var isRunning: Boolean = false
         private set
+    @Volatile private var sessionToken: String? = null
+    @Volatile private var sessionExpiresAtMillis: Long = 0L
 
     fun start(): Boolean {
         if (isRunning) return true
         return runCatching {
             val socket = ServerSocket(port)
             serverSocket = socket
+            sessionToken = generateToken()
+            sessionExpiresAtMillis = nowProvider() + sessionTtlMs
             isRunning = true
             pool.execute {
                 while (isRunning && !socket.isClosed) {
@@ -148,15 +201,33 @@ class LanShareServer(
             true
         }.getOrElse {
             isRunning = false
+            sessionToken = null
+            sessionExpiresAtMillis = 0L
             false
         }
     }
 
     fun stop() {
         isRunning = false
+        sessionToken = null
+        sessionExpiresAtMillis = 0L
         runCatching { serverSocket?.close() }
         serverSocket = null
         pool.shutdownNow()
+    }
+
+    fun sessionExpiresAt(): Long = sessionExpiresAtMillis
+
+    fun buildShareUrl(ip: String): String? {
+        val token = sessionToken ?: return null
+        return buildAuthenticatedPath("http://$ip:$port/", token)
+    }
+
+    fun isAuthorized(providedToken: String?): Boolean {
+        val expected = sessionToken ?: return false
+        if (providedToken.isNullOrBlank()) return false
+        if (nowProvider() > sessionExpiresAtMillis) return false
+        return constantTimeEquals(expected, providedToken)
     }
 
     private fun handleClient(socket: Socket) {
@@ -165,42 +236,66 @@ class LanShareServer(
             val out = s.getOutputStream()
             val requestLine = reader.readLine() ?: return
             val parts = requestLine.split(' ')
-            if (parts.size < 2 || parts[0] != "GET") {
+            if (parts.size < 2) {
+                sendSimple(out, 400, "Bad Request", "Bad request")
+                return
+            }
+            val method = parts[0]
+            if (method != "GET" && method != "HEAD") {
                 sendSimple(out, 405, "Method Not Allowed", "Method not allowed")
                 return
             }
 
+            val headers = linkedMapOf<String, String>()
             var rangeHeader: String? = null
             while (true) {
                 val line = reader.readLine() ?: break
                 if (line.isEmpty()) break
-                if (line.startsWith("Range:", ignoreCase = true)) {
-                    rangeHeader = line.substring(6).trim()
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    val name = line.substring(0, colon).trim().lowercase()
+                    val value = line.substring(colon + 1).trim()
+                    headers[name] = value
+                    if (name == "range") rangeHeader = value
                 }
             }
 
-            val rawPath = parts[1].substringBefore('?')
+            val rawTarget = parts[1]
+            val rawPath = rawTarget.substringBefore('?')
+            val rawQuery = rawTarget.substringAfter('?', "")
+            val token = extractTokenFromHeaders(headers, rawQuery)
+            if (!isAuthorized(token)) {
+                sendSimple(out, 401, "Unauthorized", "Unauthorized")
+                return
+            }
+
+            val activeToken = sessionToken ?: run {
+                sendSimple(out, 401, "Unauthorized", "Unauthorized")
+                return
+            }
+
             when {
                 rawPath == "/" || rawPath.isEmpty() -> {
                     val files = listMp4Files()
-                    val html = buildHtmlListing(rootDir, files).toByteArray(Charsets.UTF_8)
+                    val html = buildHtmlListing(rootDir, files, activeToken).toByteArray(Charsets.UTF_8)
                     val header = buildString {
                         append("HTTP/1.1 200 OK\r\n")
                         append("Content-Type: text/html; charset=utf-8\r\n")
                         append("Content-Length: ${html.size}\r\n")
+                        append("Cache-Control: no-store\r\n")
                         append("Connection: close\r\n\r\n")
                     }
                     out.write(header.toByteArray(Charsets.US_ASCII))
-                    out.write(html)
+                    if (method == "GET") out.write(html)
                     out.flush()
                 }
                 rawPath.startsWith("/download/") -> {
                     val rel = rawPath.removePrefix("/download/")
-                    serveFile(out, rel, asAttachment = true, rangeHeader = rangeHeader)
+                    serveFile(out, rel, asAttachment = true, rangeHeader = rangeHeader, headOnly = method == "HEAD")
                 }
                 rawPath.startsWith("/stream/") -> {
                     val rel = rawPath.removePrefix("/stream/")
-                    serveFile(out, rel, asAttachment = false, rangeHeader = rangeHeader)
+                    serveFile(out, rel, asAttachment = false, rangeHeader = rangeHeader, headOnly = method == "HEAD")
                 }
                 else -> sendSimple(out, 404, "Not Found", "Not found")
             }
@@ -220,7 +315,8 @@ class LanShareServer(
         out: OutputStream,
         encodedRel: String,
         asAttachment: Boolean,
-        rangeHeader: String?
+        rangeHeader: String?,
+        headOnly: Boolean = false
     ) {
         val decoded = runCatching { URLDecoder.decode(encodedRel, "UTF-8") }.getOrNull()
         if (decoded.isNullOrBlank()) {
@@ -247,6 +343,7 @@ class LanShareServer(
             append("HTTP/1.1 $status\r\n")
             append("Content-Type: video/mp4\r\n")
             append("Accept-Ranges: bytes\r\n")
+            append("Cache-Control: no-store\r\n")
             if (asAttachment) {
                 append("Content-Disposition: attachment; filename=\"$safeName\"\r\n")
             }
@@ -258,7 +355,7 @@ class LanShareServer(
         }
         out.write(header.toByteArray(Charsets.US_ASCII))
 
-        if (contentLength > 0L) {
+        if (!headOnly && contentLength > 0L) {
             RandomAccessFile(target, "r").use { raf ->
                 raf.seek(start)
                 val buffer = ByteArray(CHUNK_SIZE)
@@ -277,7 +374,14 @@ class LanShareServer(
 
     private fun sendSimple(out: OutputStream, code: Int, reason: String, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        val header = "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        val header = buildString {
+            append("HTTP/1.1 $code $reason\r\n")
+            append("Content-Type: text/plain; charset=utf-8\r\n")
+            append("Content-Length: ${bytes.size}\r\n")
+            append("Cache-Control: no-store\r\n")
+            if (code == 401) append("WWW-Authenticate: Bearer realm=\"FlowSave\"\r\n")
+            append("Connection: close\r\n\r\n")
+        }
         out.write(header.toByteArray(Charsets.US_ASCII))
         out.write(bytes)
         out.flush()

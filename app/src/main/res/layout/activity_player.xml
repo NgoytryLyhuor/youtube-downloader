@@ -12,102 +12,244 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:resize_mode="fit"
-        app:show_timeout="3000"
+        app:show_timeout="3500"
         app:use_controller="true" />
 
-    <!-- Two-Row Top Overlay Container (uncluttered portrait title + optional playlist Prev/Next) -->
+    <!-- Cinematic gradient scrims; shown only with the controls -->
+    <View
+        android:id="@+id/playerTopScrim"
+        android:layout_width="match_parent"
+        android:layout_height="140dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_player_scrim_top" />
+
+    <View
+        android:id="@+id/playerBottomScrim"
+        android:layout_width="match_parent"
+        android:layout_height="240dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_player_scrim_bottom" />
+
+    <!-- Top hierarchy: navigation, title, PiP, fullscreen, overflow -->
     <LinearLayout
         android:id="@+id/playerTopBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#99060A12"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/space_xs"
-        android:paddingVertical="6dp">
+        android:layout_gravity="top"
+        android:layout_marginStart="@dimen/space_xs"
+        android:layout_marginEnd="@dimen/space_xs"
+        android:layout_marginTop="@dimen/space_xs"
+        android:background="@drawable/bg_player_panel"
+        android:orientation="horizontal"
+        android:padding="@dimen/space_xs">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/player_back"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/playerTitle"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="@dimen/space_xs"
+        android:layout_marginEnd="@dimen/space_xs"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFFFFF"
+            android:textSize="@dimen/text_card_title"
+            android:textStyle="bold" />
 
-            <ImageButton
-                android:id="@+id/btnBack"
-                android:layout_width="@dimen/touch_target_min"
-                android:layout_height="@dimen/touch_target_min"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_back"
-                android:src="@drawable/ic_arrow_back"
-                app:tint="#FFFFFF" />
+        <ImageButton
+            android:id="@+id/btnPip"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/player_pip"
+            android:src="@drawable/ic_pip"
+            android:visibility="gone"
+            app:tint="#FFFFFF" />
 
-            <TextView
-                android:id="@+id/playerTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:includeFontPadding="true"
-                android:maxLines="1"
-                android:textColor="#FFFFFF"
-                android:textSize="@dimen/text_card_title"
-                android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/btnFullscreen"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/player_fullscreen"
+            android:src="@drawable/ic_player_fullscreen"
+            app:tint="#FFFFFF" />
 
-            <Button
-                android:id="@+id/btnSpeed"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_player_chip"
-                android:contentDescription="@string/player_speed_title"
-                android:minWidth="@dimen/touch_target_min"
-                android:minHeight="@dimen/btn_inline_min_height"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="6dp"
-                android:text="1x"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="@dimen/text_button"
-                android:textStyle="bold"
-                app:backgroundTint="@null" />
+        <ImageButton
+            android:id="@+id/btnMore"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/player_more_options"
+            android:src="@drawable/ic_player_more"
+            app:tint="#FFFFFF" />
+    </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/btnPip"
-                android:layout_width="@dimen/touch_target_min"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginStart="2dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_pip"
-                android:src="@drawable/ic_pip"
-                android:visibility="gone"
-                app:tint="#FFFFFF" />
-        </LinearLayout>
+    <!-- Bottom dock: primary media controls above the Media3 transport bar -->
+    <LinearLayout
+        android:id="@+id/playerBottomDock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="@dimen/space_xs"
+        android:layout_marginEnd="@dimen/space_xs"
+        android:layout_marginBottom="68dp"
+        android:background="@drawable/bg_player_dock"
+        android:orientation="vertical"
+        android:padding="@dimen/space_xs">
 
-        <!-- Secondary Controls Row (Queue, Sleep Timer, BG Audio, Prev/Next) -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/playerPrimaryRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnPrevVideo"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_player_icon_btn"
+                    android:contentDescription="@string/player_prev"
+                    android:src="@drawable/ic_player_prev"
+                    android:visibility="gone"
+                    app:tint="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/btnSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:contentDescription="@string/player_speed_title"
+                    android:minWidth="56dp"
+                    android:minHeight="36dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/player_speed_default"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_button"
+                    android:textStyle="bold"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnSubtitles"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:contentDescription="@string/player_subtitles"
+                    android:minWidth="56dp"
+                    android:minHeight="36dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/player_subtitles"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_button"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnAudio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:contentDescription="@string/player_audio_tracks"
+                    android:minWidth="56dp"
+                    android:minHeight="36dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/player_audio"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_button"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnBookmarks"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_chip"
+                    android:contentDescription="@string/player_bookmarks"
+                    android:minWidth="56dp"
+                    android:minHeight="36dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/player_bookmarks"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/text_button"
+                    app:backgroundTint="@null" />
+
+                <ImageButton
+                    android:id="@+id/btnNextVideo"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_player_icon_btn"
+                    android:contentDescription="@string/player_next"
+                    android:src="@drawable/ic_player_next"
+                    android:visibility="gone"
+                    app:tint="#FFFFFF" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
             android:scrollbars="none">
 
             <LinearLayout
                 android:id="@+id/playerPlaylistRow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="end|center_vertical"
+                android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="4dp">
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp">
 
                 <Button
                     android:id="@+id/btnQueue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_player_chip"
+                    android:contentDescription="@string/player_queue"
                     android:minWidth="56dp"
                     android:minHeight="32dp"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
                     android:text="@string/player_queue"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
@@ -123,8 +265,10 @@
                     android:background="@drawable/bg_player_chip"
                     android:minWidth="56dp"
                     android:minHeight="32dp"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
                     android:text="@string/player_sleep"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
@@ -139,62 +283,31 @@
                     android:background="@drawable/bg_player_chip"
                     android:minWidth="56dp"
                     android:minHeight="32dp"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
                     android:text="@string/player_bg_audio"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
                     android:textSize="@dimen/text_meta"
                     app:backgroundTint="@null" />
-
-                <Button
-                    android:id="@+id/btnPrevVideo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_player_chip"
-                    android:minWidth="56dp"
-                    android:minHeight="32dp"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
-                    android:text="@string/player_prev"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="@dimen/text_meta"
-                    android:visibility="gone"
-                    app:backgroundTint="@null" />
-
-                <Button
-                    android:id="@+id/btnNextVideo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_pill_selected"
-                    android:minWidth="56dp"
-                    android:minHeight="32dp"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
-                    android:text="@string/player_next"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="@dimen/text_meta"
-                    android:textStyle="bold"
-                    android:visibility="gone"
-                    app:backgroundTint="@null" />
             </LinearLayout>
         </HorizontalScrollView>
     </LinearLayout>
 
-    <!-- 2x Speed Hold Badge (positioned cleanly below top bar) -->
+    <!-- 2x Speed Hold Badge -->
     <TextView
         android:id="@+id/speed2xBadge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="104dp"
+        android:layout_marginTop="112dp"
         android:background="@drawable/bg_player_chip"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="6dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:text="@string/player_speed_2x"
         android:textColor="#FFB86B"
         android:textSize="@dimen/text_button"
@@ -208,8 +321,10 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:background="@drawable/bg_player_chip"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="8dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:textColor="#FFFFFF"
         android:textSize="15sp"
         android:textStyle="bold"

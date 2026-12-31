@@ -1326,6 +1326,24 @@
                                 android:layout_marginTop="2dp"
                                 android:text="@string/settings_lan_desc" />
 
+                            <TextView
+                                android:id="@+id/lanShareAuthText"
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/settings_lan_auth_off" />
+
+                            <TextView
+                                android:id="@+id/lanShareWarningText"
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/settings_lan_warning"
+                                android:textColor="@color/flow_warning"
+                                android:visibility="gone" />
+
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
@@ -1354,7 +1372,72 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Section 3: Diagnostics & Data -->
+                    <!-- Section 3: Privacy & Data Management -->
+                    <TextView
+                        style="@style/TextAppearance.FlowSave.SectionHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_lg"
+                        android:text="@string/settings_section_privacy" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_frosted_card"
+                        android:orientation="vertical"
+                        android:padding="@dimen/card_padding">
+
+                        <TextView
+                            style="@style/TextAppearance.FlowSave.CardTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_privacy_title" />
+
+                        <TextView
+                            style="@style/TextAppearance.FlowSave.Meta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/settings_privacy_desc" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/exportBackupButton"
+                                style="@style/Widget.FlowSave.Button.Pill"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/settings_backup_export"
+                                app:backgroundTint="@null" />
+
+                            <Button
+                                android:id="@+id/importBackupButton"
+                                style="@style/Widget.FlowSave.Button.Pill"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="@string/settings_backup_import"
+                                app:backgroundTint="@null" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/manageLegacyBackupButton"
+                            style="@style/Widget.FlowSave.Button.Pill"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_xs"
+                            android:text="@string/settings_legacy_manage"
+                            app:backgroundTint="@null" />
+                    </LinearLayout>
+
+                    <!-- Section 4: Diagnostics & Data -->
                     <TextView
                         style="@style/TextAppearance.FlowSave.SectionHeader"
                         android:layout_width="match_parent"

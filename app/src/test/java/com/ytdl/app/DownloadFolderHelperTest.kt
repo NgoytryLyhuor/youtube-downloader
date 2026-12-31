@@ -55,14 +55,15 @@ class DownloadFolderHelperTest {
         )
         assertEquals(File(File(base, "X"), "My Mix").path, byPlatformPlaylist.path)
 
+        val customPath = File(System.getProperty("user.dir"), "Movies/FlowSave")
         val custom = DownloadFolderHelper.resolveTargetDir(
             defaultBaseDir = base,
             isPlaylist = false,
             playlistTitle = "Ignored",
             sampleUrl = "https://www.instagram.com/reel/abc/",
             mode = AppSettings.FOLDER_MODE_CUSTOM,
-            customFolderPath = "/storage/emulated/0/Movies/FlowSave"
+            customFolderPath = customPath.path
         )
-        assertEquals(File("/storage/emulated/0/Movies/FlowSave").path, custom.path)
+        assertEquals(customPath.path, custom.path)
     }
 }

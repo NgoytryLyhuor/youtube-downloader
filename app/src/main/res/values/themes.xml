@@ -12,4 +12,15 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Dark cinematic player theme: transparent Media3 bar over our gradient scrim -->
+    <style name="Theme.FlowSave.Player" parent="Theme.YouTubeDownloader">
+        <item name="android:windowLightStatusBar">false</item>
+        <!-- Media3 1.4.1 PlayerView / DefaultTimeBar theme attributes -->
+        <item name="shutter_background_color">#060A12</item>
+        <item name="played_color">#B39DFF</item>
+        <item name="scrubber_color">#D1C4FF</item>
+        <item name="buffered_color">#66FFFFFF</item>
+        <item name="unplayed_color">#33FFFFFF</item>
+    </style>
 </resources>
