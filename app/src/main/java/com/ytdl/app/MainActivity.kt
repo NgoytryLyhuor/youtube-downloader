@@ -96,6 +96,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dashStorageText: TextView
     private lateinit var dashViewLibraryBtn: Button
     private lateinit var dashOpenSavedBtn: Button
+    private lateinit var dashActiveRecyclerView: RecyclerView
+    private lateinit var dashRecentRecyclerView: RecyclerView
+    private lateinit var dashActiveAdapter: QueueAdapter
+    private lateinit var dashRecentAdapter: RecentDownloadsAdapter
     private lateinit var updateButton: Button
     private lateinit var playlistControls: LinearLayout
     private lateinit var headerTitle: TextView
@@ -467,6 +471,24 @@ class MainActivity : AppCompatActivity() {
         dashStorageText = findViewById(R.id.dashStorageText)
         dashViewLibraryBtn = findViewById(R.id.dashViewLibraryBtn)
         dashOpenSavedBtn = findViewById(R.id.dashOpenSavedBtn)
+        dashActiveRecyclerView = findViewById(R.id.dashActiveRecyclerView)
+        dashRecentRecyclerView = findViewById(R.id.dashRecentRecyclerView)
+        dashActiveAdapter = QueueAdapter(
+            onPause = { index -> sendQueueItemAction(DownloadService.ACTION_PAUSE_ITEM, index) },
+            onResume = { index -> sendQueueItemAction(DownloadService.ACTION_RESUME_ITEM, index) },
+            onCancel = { index, state -> confirmCancelItem(index, state) },
+            onRetry = { index -> sendQueueItemAction(DownloadService.ACTION_RETRY_ITEM, index) },
+            onDismiss = { index -> sendQueueItemAction(DownloadService.ACTION_DISMISS_ITEM, index) }
+        )
+        dashActiveRecyclerView.layoutManager = LinearLayoutManager(this)
+        (dashActiveRecyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        dashActiveRecyclerView.adapter = dashActiveAdapter
+
+        dashRecentAdapter = RecentDownloadsAdapter { file ->
+            if (file.exists()) playVideo(file) else refreshDashboardRecentDownloads()
+        }
+        dashRecentRecyclerView.layoutManager = LinearLayoutManager(this)
+        dashRecentRecyclerView.adapter = dashRecentAdapter
 
         val openQueue: (View) -> Unit = { bottomNav.selectedItemId = R.id.nav_queue }
         findViewById<View>(R.id.dashCardDownloading).setOnClickListener(openQueue)
@@ -1032,6 +1054,7 @@ class MainActivity : AppCompatActivity() {
             if (recent.isEmpty()) {
                 dashRecentSummary.text = getString(R.string.dash_no_recent_downloads)
                 dashRecentSummary.setOnClickListener(null)
+                dashRecentRecyclerView.visibility = View.GONE
             } else {
                 val latest = recent.first()
                 dashRecentSummary.text = getString(
@@ -1046,6 +1069,8 @@ class MainActivity : AppCompatActivity() {
                         refreshDashboardRecentDownloads()
                     }
                 }
+                dashRecentAdapter.submitItems(recent)
+                dashRecentRecyclerView.visibility = View.VISIBLE
             }
         }
     }
@@ -1324,6 +1349,12 @@ class MainActivity : AppCompatActivity() {
         val activeCount = downloadingCount + pausedCount + waitingCount
 
         queueAdapter.submitStates(states)
+        val activeStates = states.filterValues {
+            it.status == ItemStatus.DOWNLOADING || it.status == ItemStatus.PAUSED ||
+                it.status == ItemStatus.RETRYING || it.status == ItemStatus.QUEUED
+        }
+        dashActiveAdapter.submitStates(activeStates)
+        dashActiveRecyclerView.visibility = if (activeStates.isEmpty()) View.GONE else View.VISIBLE
         updateDashboardCounts(states.values)
         refreshDashboardRecentDownloads()
         queueBulkStrip.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
