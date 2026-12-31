@@ -25,6 +25,26 @@
             android:importantForAccessibility="no"
             android:scaleType="centerCrop" />
 
+        <View
+            android:id="@+id/libSelectedOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#66000000"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/libCheckBadge"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="top|start"
+            android:layout_margin="3dp"
+            android:background="@drawable/bg_badge_accent"
+            android:importantForAccessibility="no"
+            android:padding="3dp"
+            android:src="@drawable/ic_check"
+            android:visibility="gone"
+            app:tint="@color/flow_primary" />
+
         <ImageView
             android:id="@+id/libFolderBadge"
             android:layout_width="20dp"
@@ -36,6 +56,31 @@
             android:padding="3dp"
             android:src="@drawable/ic_nav_library"
             app:tint="@color/flow_primary" />
+
+        <TextView
+            android:id="@+id/libDurationBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="3dp"
+            android:background="@drawable/bg_frosted_pill"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="1dp"
+            android:textColor="@color/flow_text_primary"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/libProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom"
+            android:max="1000"
+            android:progressDrawable="@android:drawable/progress_horizontal"
+            android:progressTint="@color/flow_primary"
+            android:visibility="gone" />
     </FrameLayout>
 
     <LinearLayout

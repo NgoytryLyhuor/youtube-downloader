@@ -87,6 +87,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clipboardDismissBtn: Button
     private lateinit var pasteButton: Button
     private lateinit var fetchButton: Button
+    private lateinit var dashCountDownloading: TextView
+    private lateinit var dashCountWaiting: TextView
+    private lateinit var dashCountPaused: TextView
+    private lateinit var dashCountCompleted: TextView
+    private lateinit var dashCountFailed: TextView
+    private lateinit var dashRecentSummary: TextView
+    private lateinit var dashStorageText: TextView
+    private lateinit var dashViewLibraryBtn: Button
+    private lateinit var dashOpenSavedBtn: Button
     private lateinit var updateButton: Button
     private lateinit var playlistControls: LinearLayout
     private lateinit var headerTitle: TextView
@@ -104,14 +113,25 @@ class MainActivity : AppCompatActivity() {
     // Library tab views
     private lateinit var libBackButton: Button
     private lateinit var libHeaderTitle: TextView
+    private lateinit var libViewModeBtn: Button
     private lateinit var libRefreshButton: Button
+    private lateinit var libStatsText: TextView
+    private lateinit var libSelectionBar: LinearLayout
+    private lateinit var libSelectionCount: TextView
+    private lateinit var libSelectAllBtn: Button
+    private lateinit var libBulkShareBtn: Button
+    private lateinit var libBulkDeleteBtn: Button
+    private lateinit var libCancelSelectBtn: Button
     private lateinit var libSearchInput: EditText
+    private lateinit var libSearchClearBtn: Button
     private lateinit var libFilterAllBtn: Button
     private lateinit var libFilterVideosBtn: Button
     private lateinit var libFilterFoldersBtn: Button
+    private lateinit var libFilterRecentBtn: Button
     private lateinit var libSortBtn: Button
     private lateinit var libEmptyContainer: LinearLayout
     private lateinit var libEmptyText: TextView
+    private lateinit var libEmptyActionBtn: Button
     private lateinit var libraryRecyclerView: RecyclerView
 
     // Settings tab views
@@ -168,8 +188,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var currentTabId: Int = R.id.nav_download
-    private var currentLibFilter: Int = 0 // 0=All, 1=Videos, 2=Folders
-    private var currentLibSort: Int = 0   // 0=Newest, 1=Oldest, 2=Name, 3=Size
+    private var currentLibFilter: LibraryFilter = LibraryFilter.ALL
+    private var currentLibSort: LibrarySort = LibrarySort.NEWEST
+    private var currentLibViewMode: LibraryViewMode = LibraryViewMode.LIST
+    private var libraryScanJob: kotlinx.coroutines.Job? = null
+    private var durationSortJob: kotlinx.coroutines.Job? = null
     private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
     private var lastDismissedClipboardUrl: String? = null
     private var pendingClipboardUrl: String? = null
@@ -435,6 +458,25 @@ class MainActivity : AppCompatActivity() {
         clipboardDismissBtn = findViewById(R.id.clipboardDismissBtn)
         pasteButton = findViewById(R.id.pasteButton)
         fetchButton = findViewById(R.id.fetchButton)
+        dashCountDownloading = findViewById(R.id.dashCountDownloading)
+        dashCountWaiting = findViewById(R.id.dashCountWaiting)
+        dashCountPaused = findViewById(R.id.dashCountPaused)
+        dashCountCompleted = findViewById(R.id.dashCountCompleted)
+        dashCountFailed = findViewById(R.id.dashCountFailed)
+        dashRecentSummary = findViewById(R.id.dashRecentSummary)
+        dashStorageText = findViewById(R.id.dashStorageText)
+        dashViewLibraryBtn = findViewById(R.id.dashViewLibraryBtn)
+        dashOpenSavedBtn = findViewById(R.id.dashOpenSavedBtn)
+
+        val openQueue: (View) -> Unit = { bottomNav.selectedItemId = R.id.nav_queue }
+        findViewById<View>(R.id.dashCardDownloading).setOnClickListener(openQueue)
+        findViewById<View>(R.id.dashCardWaiting).setOnClickListener(openQueue)
+        findViewById<View>(R.id.dashCardPaused).setOnClickListener(openQueue)
+        findViewById<View>(R.id.dashCardCompleted).setOnClickListener(openQueue)
+        findViewById<View>(R.id.dashCardFailed).setOnClickListener(openQueue)
+        dashViewLibraryBtn.setOnClickListener { bottomNav.selectedItemId = R.id.nav_library }
+        dashOpenSavedBtn.setOnClickListener { bottomNav.selectedItemId = R.id.nav_saved }
+        refreshDashboardRecentDownloads()
         updateButton = findViewById(R.id.updateButton)
         playlistControls = findViewById(R.id.playlistControls)
         headerTitle = findViewById(R.id.headerTitle)
@@ -454,26 +496,62 @@ class MainActivity : AppCompatActivity() {
         // Library tab bindings
         libBackButton = findViewById(R.id.libBackButton)
         libHeaderTitle = findViewById(R.id.libHeaderTitle)
+        libViewModeBtn = findViewById(R.id.libViewModeBtn)
         libRefreshButton = findViewById(R.id.libRefreshButton)
+        libStatsText = findViewById(R.id.libStatsText)
+        libSelectionBar = findViewById(R.id.libSelectionBar)
+        libSelectionCount = findViewById(R.id.libSelectionCount)
+        libSelectAllBtn = findViewById(R.id.libSelectAllBtn)
+        libBulkShareBtn = findViewById(R.id.libBulkShareBtn)
+        libBulkDeleteBtn = findViewById(R.id.libBulkDeleteBtn)
+        libCancelSelectBtn = findViewById(R.id.libCancelSelectBtn)
         libSearchInput = findViewById(R.id.libSearchInput)
+        libSearchClearBtn = findViewById(R.id.libSearchClearBtn)
         libFilterAllBtn = findViewById(R.id.libFilterAllBtn)
         libFilterVideosBtn = findViewById(R.id.libFilterVideosBtn)
         libFilterFoldersBtn = findViewById(R.id.libFilterFoldersBtn)
+        libFilterRecentBtn = findViewById(R.id.libFilterRecentBtn)
         libSortBtn = findViewById(R.id.libSortBtn)
         libEmptyContainer = findViewById(R.id.libEmptyContainer)
         libEmptyText = findViewById(R.id.libEmptyText)
+        libEmptyActionBtn = findViewById(R.id.libEmptyActionBtn)
         libraryRecyclerView = findViewById(R.id.libraryRecyclerView)
 
-        libFilterAllBtn.setOnClickListener { setLibraryFilter(0) }
-        libFilterVideosBtn.setOnClickListener { setLibraryFilter(1) }
-        libFilterFoldersBtn.setOnClickListener { setLibraryFilter(2) }
+        currentLibViewMode = AppSettings.libraryViewMode(this)
+        libViewModeBtn.setOnClickListener { toggleLibraryViewMode() }
+        libFilterAllBtn.setOnClickListener { setLibraryFilter(LibraryFilter.ALL) }
+        libFilterVideosBtn.setOnClickListener { setLibraryFilter(LibraryFilter.VIDEOS) }
+        libFilterFoldersBtn.setOnClickListener { setLibraryFilter(LibraryFilter.FOLDERS) }
+        libFilterRecentBtn.setOnClickListener { setLibraryFilter(LibraryFilter.RECENTLY_ADDED) }
         libSortBtn.setOnClickListener { showLibrarySortDialog() }
+        libSelectAllBtn.setOnClickListener {
+            libraryAdapter.selectAllVideos()
+            updateSelectionBar()
+        }
+        libCancelSelectBtn.setOnClickListener {
+            libraryAdapter.clearSelection()
+            updateSelectionBar()
+        }
+        libBulkShareBtn.setOnClickListener { bulkShareSelected() }
+        libBulkDeleteBtn.setOnClickListener { confirmBulkDeleteSelected() }
+        libSearchClearBtn.setOnClickListener {
+            libSearchInput.setText("")
+        }
+        libEmptyActionBtn.setOnClickListener {
+            if (!libSearchInput.text.isNullOrBlank()) {
+                libSearchInput.setText("")
+            } else {
+                loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+            }
+        }
         refreshLibraryFilterUi()
+        refreshLibraryViewModeUi()
 
         libSearchInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
+                libSearchClearBtn.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                 applyLibraryFilterAndSort()
             }
         })
@@ -534,7 +612,10 @@ class MainActivity : AppCompatActivity() {
 
         libraryAdapter = LibraryAdapter(
             onItemClick = { file ->
-                if (!file.exists()) {
+                if (libraryAdapter.isSelectionMode) {
+                    libraryAdapter.toggleSelection(file)
+                    updateSelectionBar()
+                } else if (!file.exists()) {
                     Toast.makeText(this, getString(R.string.file_unavailable), Toast.LENGTH_SHORT).show()
                     loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
                 } else if (file.isDirectory) {
@@ -543,9 +624,17 @@ class MainActivity : AppCompatActivity() {
                     playVideo(file)
                 }
             },
-            onMoreClick = { anchor, file -> showLibraryActions(anchor, file) }
+            onItemLongClick = { file ->
+                libraryAdapter.enterSelectionMode(file)
+                updateSelectionBar()
+            },
+            onMoreClick = { anchor, file -> showLibraryActions(anchor, file) },
+            playbackPositionProvider = { file ->
+                val prefs = getSharedPreferences("ytdl_player_resume", MODE_PRIVATE)
+                prefs.getLong(PlayerPreferences.videoKey(file.absolutePath), 0L)
+            }
         )
-        libraryRecyclerView.layoutManager = LinearLayoutManager(this)
+        applyLibraryLayoutManager()
         libraryRecyclerView.adapter = libraryAdapter
 
         savedLinksAdapter = SavedLinksAdapter(
@@ -910,6 +999,12 @@ class MainActivity : AppCompatActivity() {
                 temp,
                 free
             )
+            dashStorageText.text = getString(
+                R.string.dash_storage_compact,
+                summary.videoCount,
+                used,
+                free
+            )
             val total = (summary.downloadBytes + summary.staleBytes + summary.freeBytes).coerceAtLeast(1L)
             val pct = (((summary.downloadBytes + summary.staleBytes) * 100L) / total).toInt().coerceIn(0, 100)
             storageUsageBar.progress = pct
@@ -917,6 +1012,41 @@ class MainActivity : AppCompatActivity() {
             val canClean = summary.staleCount > 0 && !DownloadStateHolder.state.value.isRunning
             cleanTempButton.isEnabled = canClean
             cleanTempButton.alpha = if (canClean) 1f else 0.45f
+        }
+    }
+
+    private fun updateDashboardCounts(states: Collection<ItemState>) {
+        val counts = DownloadDashboardHelper.computeCounts(states)
+        dashCountDownloading.text = counts.downloading.toString()
+        dashCountWaiting.text = counts.waiting.toString()
+        dashCountPaused.text = counts.paused.toString()
+        dashCountCompleted.text = counts.completed.toString()
+        dashCountFailed.text = counts.failed.toString()
+    }
+
+    private fun refreshDashboardRecentDownloads() {
+        uiScope.launch {
+            val recent = withContext(Dispatchers.IO) {
+                DownloadDashboardHelper.filterRecentDownloads(DownloadHistoryStore.load(this@MainActivity), maxItems = 3)
+            }
+            if (recent.isEmpty()) {
+                dashRecentSummary.text = getString(R.string.dash_no_recent_downloads)
+                dashRecentSummary.setOnClickListener(null)
+            } else {
+                val latest = recent.first()
+                dashRecentSummary.text = getString(
+                    R.string.dash_recent_latest,
+                    latest.file.nameWithoutExtension,
+                    PlaylistParser.formatFileSize(latest.sizeBytes)
+                )
+                dashRecentSummary.setOnClickListener {
+                    if (latest.file.exists()) {
+                        playVideo(latest.file)
+                    } else {
+                        refreshDashboardRecentDownloads()
+                    }
+                }
+            }
         }
     }
 
@@ -1194,6 +1324,8 @@ class MainActivity : AppCompatActivity() {
         val activeCount = downloadingCount + pausedCount + waitingCount
 
         queueAdapter.submitStates(states)
+        updateDashboardCounts(states.values)
+        refreshDashboardRecentDownloads()
         queueBulkStrip.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
         queueEmptyContainer.visibility = if (states.isEmpty()) View.VISIBLE else View.GONE
         queueRecyclerView.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
@@ -1322,18 +1454,64 @@ class MainActivity : AppCompatActivity() {
 
         libBackButton.visibility = if (isRoot) View.GONE else View.VISIBLE
         libHeaderTitle.text = if (isRoot) getString(R.string.library_title) else dir.name
+        libraryAdapter.clearSelection()
+        updateSelectionBar()
 
-        currentLibraryFiles = dir.listFiles()
-            ?.filter {
-                !it.name.startsWith(".") &&
-                    (it.isDirectory || it.extension.equals("mp4", true))
+        libraryScanJob?.cancel()
+        libraryScanJob = uiScope.launch {
+            val files = withContext(Dispatchers.IO) {
+                dir.listFiles()
+                    ?.filter {
+                        !it.name.startsWith(".") &&
+                            (it.isDirectory || it.extension.equals("mp4", true))
+                    }
+                    ?: emptyList()
             }
-            ?: emptyList()
-
-        applyLibraryFilterAndSort()
+            currentLibraryFiles = files
+            val stats = LibraryHelper.computeStats(files)
+            if (stats.videoCount > 0 || stats.folderCount > 0) {
+                libStatsText.text = getString(
+                    R.string.library_stats_format,
+                    stats.videoCount,
+                    stats.folderCount,
+                    PlaylistParser.formatFileSize(stats.totalBytes)
+                )
+                libStatsText.visibility = View.VISIBLE
+            } else {
+                libStatsText.visibility = View.GONE
+            }
+            applyLibraryFilterAndSort()
+        }
     }
 
-    private fun setLibraryFilter(filter: Int) {
+    private fun toggleLibraryViewMode() {
+        currentLibViewMode = if (currentLibViewMode == LibraryViewMode.LIST) {
+            LibraryViewMode.GRID
+        } else {
+            LibraryViewMode.LIST
+        }
+        AppSettings.setLibraryViewMode(this, currentLibViewMode)
+        applyLibraryLayoutManager()
+        refreshLibraryViewModeUi()
+    }
+
+    private fun applyLibraryLayoutManager() {
+        libraryAdapter.setViewMode(currentLibViewMode)
+        libraryRecyclerView.layoutManager = if (currentLibViewMode == LibraryViewMode.GRID) {
+            androidx.recyclerview.widget.GridLayoutManager(this, 2)
+        } else {
+            LinearLayoutManager(this)
+        }
+    }
+
+    private fun refreshLibraryViewModeUi() {
+        libViewModeBtn.text = getString(
+            if (currentLibViewMode == LibraryViewMode.GRID) R.string.library_view_list
+            else R.string.library_view_grid
+        )
+    }
+
+    private fun setLibraryFilter(filter: LibraryFilter) {
         if (currentLibFilter == filter) return
         currentLibFilter = filter
         refreshLibraryFilterUi()
@@ -1341,18 +1519,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshLibraryFilterUi() {
-        styleSegmentButton(libFilterAllBtn, currentLibFilter == 0)
-        styleSegmentButton(libFilterVideosBtn, currentLibFilter == 1)
-        styleSegmentButton(libFilterFoldersBtn, currentLibFilter == 2)
+        styleSegmentButton(libFilterAllBtn, currentLibFilter == LibraryFilter.ALL)
+        styleSegmentButton(libFilterVideosBtn, currentLibFilter == LibraryFilter.VIDEOS)
+        styleSegmentButton(libFilterFoldersBtn, currentLibFilter == LibraryFilter.FOLDERS)
+        styleSegmentButton(libFilterRecentBtn, currentLibFilter == LibraryFilter.RECENTLY_ADDED)
         val sortLabels = listOf(
             getString(R.string.library_sort_newest),
             getString(R.string.library_sort_oldest),
-            getString(R.string.library_sort_name),
-            getString(R.string.library_sort_size)
+            getString(R.string.library_sort_name_asc),
+            getString(R.string.library_sort_name_desc),
+            getString(R.string.library_sort_size_desc),
+            getString(R.string.library_sort_size_asc),
+            getString(R.string.library_sort_duration_desc),
+            getString(R.string.library_sort_duration_asc)
         )
         libSortBtn.text = getString(
             R.string.library_sort_prefix,
-            sortLabels.getOrElse(currentLibSort) { sortLabels.first() }
+            sortLabels.getOrElse(currentLibSort.ordinal) { sortLabels.first() }
         )
     }
 
@@ -1360,13 +1543,17 @@ class MainActivity : AppCompatActivity() {
         val sortLabels = arrayOf(
             getString(R.string.library_sort_newest),
             getString(R.string.library_sort_oldest),
-            getString(R.string.library_sort_name),
-            getString(R.string.library_sort_size)
+            getString(R.string.library_sort_name_asc),
+            getString(R.string.library_sort_name_desc),
+            getString(R.string.library_sort_size_desc),
+            getString(R.string.library_sort_size_asc),
+            getString(R.string.library_sort_duration_desc),
+            getString(R.string.library_sort_duration_asc)
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.library_sort_title)
-            .setSingleChoiceItems(sortLabels, currentLibSort) { dialog, which ->
-                currentLibSort = which
+            .setSingleChoiceItems(sortLabels, currentLibSort.ordinal) { dialog, which ->
+                currentLibSort = LibrarySort.values().getOrElse(which) { LibrarySort.NEWEST }
                 refreshLibraryFilterUi()
                 applyLibraryFilterAndSort()
                 dialog.dismiss()
@@ -1376,33 +1563,140 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyLibraryFilterAndSort() {
-        val query = libSearchInput.text?.toString()?.trim()?.lowercase().orEmpty()
+        val query = libSearchInput.text?.toString().orEmpty()
+        val needsDuration = currentLibSort == LibrarySort.DURATION_DESC || currentLibSort == LibrarySort.DURATION_ASC
 
-        var filtered = currentLibraryFiles.filter { file ->
-            val matchesFilter = when (currentLibFilter) {
-                1 -> file.isFile
-                2 -> file.isDirectory
-                else -> true
-            }
-            val matchesQuery = query.isEmpty() || file.name.lowercase().contains(query)
-            matchesFilter && matchesQuery
-        }
-
-        filtered = when (currentLibSort) {
-            1 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.lastModified() })
-            2 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
-            3 -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { it.length() })
-            else -> filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { it.lastModified() })
-        }
+        val filtered = LibraryHelper.filterAndSort(
+            files = currentLibraryFiles,
+            filter = currentLibFilter,
+            sort = currentLibSort,
+            query = query,
+            durationProvider = { file -> VideoMetadataCache.getCached(file)?.durationMs ?: 0L }
+        )
 
         libraryAdapter.submitFiles(filtered)
-        libEmptyText.text = if (currentLibraryFiles.isEmpty()) {
-            getString(R.string.library_empty)
-        } else {
-            getString(R.string.library_no_matches)
+        updateEmptyState(filtered, query)
+
+        if (needsDuration && filtered.any { it.isFile && VideoMetadataCache.getCached(it) == null }) {
+            durationSortJob?.cancel()
+            durationSortJob = uiScope.launch {
+                for (file in filtered) {
+                    if (file.isFile && VideoMetadataCache.getCached(file) == null) {
+                        VideoMetadataCache.getOrExtract(file)
+                    }
+                }
+                val resorted = LibraryHelper.filterAndSort(
+                    files = currentLibraryFiles,
+                    filter = currentLibFilter,
+                    sort = currentLibSort,
+                    query = libSearchInput.text?.toString().orEmpty(),
+                    durationProvider = { file -> VideoMetadataCache.getCached(file)?.durationMs ?: 0L }
+                )
+                libraryAdapter.submitFiles(resorted)
+            }
         }
-        libEmptyContainer.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-        libraryRecyclerView.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun updateEmptyState(filtered: List<File>, query: String) {
+        if (filtered.isNotEmpty()) {
+            libEmptyContainer.visibility = View.GONE
+            libraryRecyclerView.visibility = View.VISIBLE
+            return
+        }
+        libEmptyContainer.visibility = View.VISIBLE
+        libraryRecyclerView.visibility = View.GONE
+        when {
+            query.isNotBlank() -> {
+                libEmptyText.text = getString(R.string.library_no_matches)
+                libEmptyActionBtn.text = getString(R.string.library_clear_search)
+            }
+            currentLibraryFiles.isEmpty() -> {
+                val isRoot = currentLibraryDir?.absolutePath == getBaseDownloadDir().absolutePath
+                libEmptyText.text = getString(
+                    if (isRoot) R.string.library_empty else R.string.library_empty_folder
+                )
+                libEmptyActionBtn.text = getString(R.string.refresh)
+            }
+            else -> {
+                libEmptyText.text = getString(R.string.library_no_filter_matches)
+                libEmptyActionBtn.text = getString(R.string.refresh)
+            }
+        }
+    }
+
+    private fun updateSelectionBar() {
+        if (!libraryAdapter.isSelectionMode) {
+            libSelectionBar.visibility = View.GONE
+            return
+        }
+        val count = libraryAdapter.selectedCount()
+        libSelectionBar.visibility = View.VISIBLE
+        libSelectionCount.text = getString(R.string.library_selected_count, count)
+        libBulkShareBtn.isEnabled = count > 0
+        libBulkDeleteBtn.isEnabled = count > 0
+    }
+
+    private fun bulkShareSelected() {
+        val files = libraryAdapter.getSelectedFiles().filter { it.exists() && it.isFile }
+        if (files.isEmpty()) return
+        try {
+            val uris = ArrayList<android.net.Uri>()
+            for (file in files) {
+                uris.add(
+                    androidx.core.content.FileProvider.getUriForFile(
+                        this,
+                        "${applicationContext.packageName}.fileprovider",
+                        file
+                    )
+                )
+            }
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_STREAM, uris.first())
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "video/mp4"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            startActivity(Intent.createChooser(intent, getString(R.string.action_share)))
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: getString(R.string.file_unavailable), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmBulkDeleteSelected() {
+        val files = libraryAdapter.getSelectedFiles().filter { it.isFile }
+        if (files.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.library_bulk_delete_title)
+            .setMessage(getString(R.string.library_bulk_delete_message, files.size))
+            .setPositiveButton(R.string.action_delete) { _, _ ->
+                var deleted = 0
+                var failed = 0
+                for (file in files) {
+                    if (file.isFile && file.delete()) {
+                        deleted++
+                    } else {
+                        failed++
+                    }
+                }
+                libraryAdapter.clearSelection()
+                updateSelectionBar()
+                loadLibraryDir(currentLibraryDir ?: getBaseDownloadDir())
+                val msg = if (failed == 0) {
+                    getString(R.string.library_bulk_delete_success, deleted)
+                } else {
+                    getString(R.string.library_bulk_delete_partial, deleted, failed)
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showLibraryActions(anchor: View, file: File) {

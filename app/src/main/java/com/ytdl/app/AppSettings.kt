@@ -23,6 +23,7 @@ object AppSettings {
     private const val KEY_FOLDER_MODE = "folder_mode"
     private const val KEY_CUSTOM_SUBFOLDER = "custom_subfolder"
     private const val KEY_CUSTOM_FOLDER_PATH = "custom_folder_path"
+    private const val KEY_LIBRARY_VIEW_MODE = "library_view_mode"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -132,5 +133,12 @@ object AppSettings {
 
     fun setCustomFolderPath(context: Context, path: String) {
         prefs(context).edit().putString(KEY_CUSTOM_FOLDER_PATH, path).apply()
+    }
+
+    fun libraryViewMode(context: Context): LibraryViewMode =
+        LibraryViewMode.fromPref(prefs(context).getString(KEY_LIBRARY_VIEW_MODE, LibraryViewMode.LIST.prefValue))
+
+    fun setLibraryViewMode(context: Context, mode: LibraryViewMode) {
+        prefs(context).edit().putString(KEY_LIBRARY_VIEW_MODE, mode.prefValue).apply()
     }
 }
