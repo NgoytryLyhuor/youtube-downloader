@@ -1,4 +1,4 @@
-﻿package com.ytdl.app
+package com.ytdl.app
 
 import android.Manifest
 import android.content.ClipboardManager
@@ -2031,6 +2031,7 @@ class MainActivity : AppCompatActivity() {
                 is PrivacyBackupManager.ImportResult.Success -> {
                     val whenText = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(result.createdAtMs))
                     loadSavedLinks()
+                    refreshFolderSettingsUi()
                     Toast.makeText(
                         this@MainActivity,
                         getString(R.string.backup_import_success, result.version, whenText, result.restoredSavedLinks, result.restoredHistory),

@@ -14,7 +14,8 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 object PrivacyBackupManager {
-    const val BACKUP_VERSION = 1
+    const val BACKUP_VERSION = 2
+    const val MIN_SUPPORTED_VERSION = 1
     const val FILE_EXTENSION = ".flowsave-backup"
     private const val MAGIC = "FLOWSAVE_BACKUP"
     private const val KDF = "PBKDF2WithHmacSHA256"
@@ -26,11 +27,31 @@ object PrivacyBackupManager {
     private const val DEFAULT_ITERATIONS = 120_000
     private const val MIN_PASSWORD_LEN = 6
 
+    data class BackupSettings(
+        val wifiOnly: Boolean? = null,
+        val pipEnabled: Boolean? = null,
+        val batterySaver: Boolean? = null,
+        val themeMode: String? = null,
+        val language: String? = null,
+        val bgAudioEnabled: Boolean? = null,
+        val folderMode: String? = null,
+        val customSubfolder: String? = null,
+        val customFolderPath: String? = null
+    )
+
+    data class PlayerPrefEntry(
+        val key: String,
+        val type: String,
+        val value: String
+    )
+
     data class BackupPayload(
         val version: Int = BACKUP_VERSION,
         val createdAtMs: Long = System.currentTimeMillis(),
         val savedLinks: List<SavedLink> = emptyList(),
-        val downloadHistory: List<HistoryEntry> = emptyList()
+        val downloadHistory: List<HistoryEntry> = emptyList(),
+        val settings: BackupSettings? = null,
+        val playerPrefs: List<PlayerPrefEntry> = emptyList()
     )
 
     data class InspectResult(
@@ -63,7 +84,9 @@ object PrivacyBackupManager {
         if (password.size < MIN_PASSWORD_LEN) return Result.failure(IllegalArgumentException("PASSWORD_TOO_SHORT"))
         val payload = BackupPayload(
             savedLinks = SavedLinkStore.load(context),
-            downloadHistory = DownloadHistoryStore.load(context)
+            downloadHistory = DownloadHistoryStore.load(context),
+            settings = readAppSettings(context),
+            playerPrefs = readPlayerPrefs(context)
         )
         return runCatching {
             val bytes = encrypt(payload, password)
@@ -115,6 +138,10 @@ object PrivacyBackupManager {
             try {
                 SavedLinkStore.saveAll(context, finalSaved)
                 DownloadHistoryStore.replaceAll(context, finalHistory)
+                payload.settings?.let { applyAppSettings(context, it) }
+                if (payload.playerPrefs.isNotEmpty() || replaceExisting) {
+                    applyPlayerPrefs(context, payload.playerPrefs, replaceExisting)
+                }
             } catch (t: Throwable) {
                 runCatching { SavedLinkStore.saveAll(context, prevSaved) }
                 runCatching { DownloadHistoryStore.replaceAll(context, prevHistory) }
@@ -171,7 +198,7 @@ object PrivacyBackupManager {
         if (magic != MAGIC || kdf != KDF || cipherName != "AES-256-GCM" || iterations < 10_000) {
             throw ImportException(Error.INVALID_FORMAT)
         }
-        if (version != BACKUP_VERSION) throw ImportException(Error.UNSUPPORTED_VERSION)
+        if (version !in MIN_SUPPORTED_VERSION..BACKUP_VERSION) throw ImportException(Error.UNSUPPORTED_VERSION)
         val salt = runCatching { base64Decode(header.optString("salt")) }.getOrElse { throw ImportException(Error.INVALID_FORMAT) }
         val iv = runCatching { base64Decode(header.optString("iv")) }.getOrElse { throw ImportException(Error.INVALID_FORMAT) }
         if (salt.size != SALT_LEN || iv.size != IV_LEN) throw ImportException(Error.INVALID_FORMAT)
@@ -220,6 +247,28 @@ object PrivacyBackupManager {
                 put("completedAtMs", e.completedAtMs)
             }
         }))
+        if (payload.settings != null) {
+            root.put("settings", JSONObject().apply {
+                payload.settings.wifiOnly?.let { put("wifiOnly", it) }
+                payload.settings.pipEnabled?.let { put("pipEnabled", it) }
+                payload.settings.batterySaver?.let { put("batterySaver", it) }
+                payload.settings.themeMode?.let { put("themeMode", it) }
+                payload.settings.language?.let { put("language", it) }
+                payload.settings.bgAudioEnabled?.let { put("bgAudioEnabled", it) }
+                payload.settings.folderMode?.let { put("folderMode", it) }
+                payload.settings.customSubfolder?.let { put("customSubfolder", it) }
+                payload.settings.customFolderPath?.let { put("customFolderPath", it) }
+            })
+        }
+        if (payload.playerPrefs.isNotEmpty()) {
+            root.put("playerPrefs", JSONArray(payload.playerPrefs.map { p ->
+                JSONObject().apply {
+                    put("key", p.key)
+                    put("type", p.type)
+                    put("value", p.value)
+                }
+            }))
+        }
         // Explicitly no cookies / tokens / passwords.
         return root.toString()
     }
@@ -227,8 +276,10 @@ object PrivacyBackupManager {
     private fun parsePayload(root: JSONObject): BackupPayload {
         val type = root.optString("type")
         val version = root.optInt("version", -1)
-        if (type != "flowsave_privacy_backup" || version != BACKUP_VERSION) {
-            if (version != BACKUP_VERSION) throw ImportException(Error.UNSUPPORTED_VERSION)
+        if (version !in MIN_SUPPORTED_VERSION..BACKUP_VERSION) {
+            throw ImportException(Error.UNSUPPORTED_VERSION)
+        }
+        if (type != "flowsave_privacy_backup") {
             throw ImportException(Error.INVALID_FORMAT)
         }
         val createdAtMs = root.optLong("createdAtMs", 0L)
@@ -236,7 +287,102 @@ object PrivacyBackupManager {
         val histArr = root.optJSONArray("downloadHistory") ?: throw ImportException(Error.CORRUPTED)
         val saved = SavedLinkStore.fromJsonStrict(savedArr.toString()) ?: throw ImportException(Error.CORRUPTED)
         val history = DownloadHistoryStore.fromJsonStrict(histArr.toString()) ?: throw ImportException(Error.CORRUPTED)
-        return BackupPayload(version = version, createdAtMs = createdAtMs, savedLinks = saved, downloadHistory = history)
+        val settingsObj = root.optJSONObject("settings")
+        val settings = settingsObj?.let { obj ->
+            BackupSettings(
+                wifiOnly = if (obj.has("wifiOnly")) obj.optBoolean("wifiOnly") else null,
+                pipEnabled = if (obj.has("pipEnabled")) obj.optBoolean("pipEnabled") else null,
+                batterySaver = if (obj.has("batterySaver")) obj.optBoolean("batterySaver") else null,
+                themeMode = if (obj.has("themeMode")) obj.optString("themeMode") else null,
+                language = if (obj.has("language")) obj.optString("language") else null,
+                bgAudioEnabled = if (obj.has("bgAudioEnabled")) obj.optBoolean("bgAudioEnabled") else null,
+                folderMode = if (obj.has("folderMode")) obj.optString("folderMode") else null,
+                customSubfolder = if (obj.has("customSubfolder")) obj.optString("customSubfolder") else null,
+                customFolderPath = if (obj.has("customFolderPath")) obj.optString("customFolderPath") else null
+            )
+        }
+        val prefsArr = root.optJSONArray("playerPrefs")
+        val playerPrefs = if (prefsArr != null) {
+            (0 until prefsArr.length()).mapNotNull { i ->
+                val o = prefsArr.optJSONObject(i) ?: return@mapNotNull null
+                val k = o.optString("key")
+                val t = o.optString("type")
+                val v = o.optString("value")
+                if (k.isNotEmpty() && t.isNotEmpty()) PlayerPrefEntry(k, t, v) else null
+            }
+        } else {
+            emptyList()
+        }
+        return BackupPayload(
+            version = version,
+            createdAtMs = createdAtMs,
+            savedLinks = saved,
+            downloadHistory = history,
+            settings = settings,
+            playerPrefs = playerPrefs
+        )
+    }
+
+    private fun readAppSettings(context: Context): BackupSettings {
+        val prefs = context.getSharedPreferences("ytdl_settings", Context.MODE_PRIVATE)
+        return BackupSettings(
+            wifiOnly = AppSettings.wifiOnly(context),
+            pipEnabled = AppSettings.pipEnabled(context),
+            batterySaver = AppSettings.batterySaver(context),
+            themeMode = AppSettings.themeMode(context),
+            language = AppSettings.language(context),
+            bgAudioEnabled = prefs.getBoolean("bg_audio_enabled", false),
+            folderMode = prefs.getString("folder_mode", AppSettings.FOLDER_MODE_PLATFORM),
+            customSubfolder = prefs.getString("custom_subfolder", ""),
+            customFolderPath = prefs.getString("custom_folder_path", "")
+        )
+    }
+
+    private fun applyAppSettings(context: Context, s: BackupSettings) {
+        s.wifiOnly?.let { AppSettings.setWifiOnly(context, it) }
+        s.pipEnabled?.let { AppSettings.setPipEnabled(context, it) }
+        s.batterySaver?.let { AppSettings.setBatterySaver(context, it) }
+        s.themeMode?.let { AppSettings.setThemeMode(context, it) }
+        s.language?.let { AppSettings.setLanguage(context, it) }
+        val prefs = context.getSharedPreferences("ytdl_settings", Context.MODE_PRIVATE).edit()
+        s.bgAudioEnabled?.let { prefs.putBoolean("bg_audio_enabled", it) }
+        s.folderMode?.let { prefs.putString("folder_mode", it) }
+        s.customSubfolder?.let { prefs.putString("custom_subfolder", it) }
+        s.customFolderPath?.let { prefs.putString("custom_folder_path", it) }
+        prefs.apply()
+    }
+
+    private fun readPlayerPrefs(context: Context): List<PlayerPrefEntry> {
+        val prefs = context.getSharedPreferences(PlayerPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.all.entries.mapNotNull { (k, v) ->
+            when (v) {
+                is String -> PlayerPrefEntry(k, "string", v)
+                is Float -> PlayerPrefEntry(k, "float", v.toString())
+                is Int -> PlayerPrefEntry(k, "int", v.toString())
+                is Long -> PlayerPrefEntry(k, "long", v.toString())
+                is Boolean -> PlayerPrefEntry(k, "boolean", v.toString())
+                else -> null
+            }
+        }
+    }
+
+    private fun applyPlayerPrefs(context: Context, entries: List<PlayerPrefEntry>, replaceExisting: Boolean) {
+        val prefs = context.getSharedPreferences(PlayerPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        if (replaceExisting) {
+            editor.clear()
+        }
+        for (entry in entries) {
+            if (!replaceExisting && prefs.contains(entry.key)) continue
+            when (entry.type) {
+                "string" -> editor.putString(entry.key, entry.value)
+                "float" -> entry.value.toFloatOrNull()?.let { editor.putFloat(entry.key, it) }
+                "int" -> entry.value.toIntOrNull()?.let { editor.putInt(entry.key, it) }
+                "long" -> entry.value.toLongOrNull()?.let { editor.putLong(entry.key, it) }
+                "boolean" -> editor.putBoolean(entry.key, entry.value.toBoolean())
+            }
+        }
+        editor.apply()
     }
 
     private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {

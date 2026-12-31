@@ -105,7 +105,7 @@ class PrivacyBackupManagerTest {
         val bytes = PrivacyBackupManager.encrypt(samplePayload(), "secret123".toCharArray())
         // header starts at byte 4 as JSON. Replace "version":1 with "version":9 to force unsupported version (same length).
         val text = String(bytes, Charsets.ISO_8859_1)
-        val patched = text.replace("\"version\":1", "\"version\":9")
+        val patched = text.replace("\"version\":2", "\"version\":9")
         val patchedBytes = patched.toByteArray(Charsets.ISO_8859_1)
         try {
             PrivacyBackupManager.decrypt(patchedBytes, "secret123".toCharArray())
@@ -118,5 +118,48 @@ class PrivacyBackupManagerTest {
                     e.message?.contains("WRONG_PASSWORD_OR_TAMPERED") == true
             )
         }
+    }
+
+    @Test
+    fun encryptDecrypt_roundTrip_preservesSettingsAndPlayerPrefs() {
+        val payload = samplePayload().copy(
+            settings = PrivacyBackupManager.BackupSettings(
+                wifiOnly = true,
+                pipEnabled = false,
+                batterySaver = true,
+                themeMode = AppSettings.THEME_LIGHT,
+                language = AppSettings.LANG_KM,
+                bgAudioEnabled = true,
+                folderMode = AppSettings.FOLDER_MODE_CUSTOM,
+                customSubfolder = "MyVideos",
+                customFolderPath = "/storage/emulated/0/Download/Custom"
+            ),
+            playerPrefs = listOf(
+                PrivacyBackupManager.PlayerPrefEntry("speed_v1:/tmp/a.mp4", "float", "1.5"),
+                PrivacyBackupManager.PlayerPrefEntry("bookmarks_v1:/tmp/a.mp4", "string", "[{\"id\":\"b1\",\"positionMs\":12000,\"title\":\"Intro\"}]")
+            )
+        )
+        val bytes = PrivacyBackupManager.encrypt(payload, "secret123".toCharArray())
+        val restored = PrivacyBackupManager.decrypt(bytes, "secret123".toCharArray())
+        assertEquals(true, restored.settings?.wifiOnly)
+        assertEquals(false, restored.settings?.pipEnabled)
+        assertEquals(AppSettings.LANG_KM, restored.settings?.language)
+        assertEquals("MyVideos", restored.settings?.customSubfolder)
+        assertEquals(2, restored.playerPrefs.size)
+        assertEquals("speed_v1:/tmp/a.mp4", restored.playerPrefs[0].key)
+        assertEquals("1.5", restored.playerPrefs[0].value)
+    }
+
+    @Test
+    fun mergeEntries_deduplicatesSavedLinks() {
+        val existing = listOf(
+            SavedLink(id = "1", url = "https://www.youtube.com/watch?v=abc123def45", title = "Old")
+        )
+        val incoming = listOf(
+            SavedLink(id = "2", url = "https://www.youtube.com/watch?v=abc123def45", title = "New"),
+            SavedLink(id = "3", url = "https://www.youtube.com/watch?v=xyz987uvw65", title = "Second")
+        )
+        val merged = SavedLinkStore.mergeEntries(existing, incoming)
+        assertEquals(2, merged.size)
     }
 }
