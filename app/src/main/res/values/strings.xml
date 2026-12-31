@@ -400,4 +400,8 @@ Saved links: %3$d · History: %4$d</string>
     <string name="whats_new_feat_backup_desc">Encrypted backup v3 now includes external .srt/.vtt subtitle files for clean reinstall recovery.</string>
     <string name="whats_new_feat_apk_title">Smaller APK Downloads</string>
     <string name="whats_new_feat_apk_desc">ABI-specific APK builds for ARM64, ARMv7, x86_64, and x86 alongside the universal APK.</string>
+    <string name="dash_section_active">Active Downloads</string>
+    <string name="dash_section_recent">Recent Downloads</string>
+    <string name="dash_empty_title">Ready to download</string>
+    <string name="dash_empty_desc">Paste a video or playlist link above to get started.</string>
 </resources>

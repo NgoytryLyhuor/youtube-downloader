@@ -108,9 +108,9 @@
                             android:inputType="textMultiLine|textUri"
                             android:lineSpacingExtra="2dp"
                             android:maxLines="3"
-                            android:minHeight="@dimen/input_min_height"
-                            android:paddingHorizontal="@dimen/space_sm"
-                            android:paddingVertical="@dimen/space_xs"
+                            android:minHeight="52dp"
+                            android:paddingHorizontal="@dimen/space_md"
+                            android:paddingVertical="@dimen/space_sm"
                             android:textColor="@color/flow_text_primary"
                             android:textColorHint="@color/flow_text_muted"
                             android:textSize="@dimen/text_body" />
@@ -196,157 +196,179 @@
                         style="@style/Widget.FlowSave.Button.Primary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_xs"
+                        android:layout_marginTop="@dimen/space_sm"
                         android:text="@string/fetch_info"
                         app:backgroundTint="@null" />
                 </LinearLayout>
 
-                <!-- Dashboard Overview Strip -->
+                <!-- Dashboard Overview Strip (2-row responsive layout) -->
                 <LinearLayout
                     android:id="@+id/dashOverviewRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_xs"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:orientation="vertical">
 
                     <LinearLayout
-                        android:id="@+id/dashCardDownloading"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_compact"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingVertical="6dp">
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
 
-                        <TextView
-                            android:id="@+id/dashCountDownloading"
-                            style="@style/TextAppearance.FlowSave.CardTitle"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:id="@+id/dashCardDownloading"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="0" />
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_compact"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingVertical="10dp">
 
-                        <TextView
-                            style="@style/TextAppearance.FlowSave.Meta"
-                            android:layout_width="wrap_content"
+                            <TextView
+                                android:id="@+id/dashCountDownloading"
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/flow_primary"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/dash_status_downloading" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/dashCardWaiting"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/dash_status_downloading"
-                            android:textSize="10sp" />
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_compact"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingVertical="10dp">
+
+                            <TextView
+                                android:id="@+id/dashCountWaiting"
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/flow_accent_warm"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/dash_status_waiting" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/dashCardPaused"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_compact"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingVertical="10dp">
+
+                            <TextView
+                                android:id="@+id/dashCountPaused"
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/dash_status_paused" />
+                        </LinearLayout>
                     </LinearLayout>
 
                     <LinearLayout
-                        android:id="@+id/dashCardWaiting"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_compact"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingVertical="6dp">
+                        android:layout_marginTop="6dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
 
-                        <TextView
-                            android:id="@+id/dashCountWaiting"
-                            style="@style/TextAppearance.FlowSave.CardTitle"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:id="@+id/dashCardCompleted"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="0" />
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_compact"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingVertical="10dp">
 
-                        <TextView
-                            style="@style/TextAppearance.FlowSave.Meta"
-                            android:layout_width="wrap_content"
+                            <TextView
+                                android:id="@+id/dashCountCompleted"
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/flow_secondary"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/dash_status_completed" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/dashCardFailed"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/dash_status_waiting"
-                            android:textSize="10sp" />
-                    </LinearLayout>
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_card_compact"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingVertical="10dp">
 
-                    <LinearLayout
-                        android:id="@+id/dashCardPaused"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_compact"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingVertical="6dp">
+                            <TextView
+                                android:id="@+id/dashCountFailed"
+                                style="@style/TextAppearance.FlowSave.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/flow_danger"
+                                android:textSize="16sp" />
 
-                        <TextView
-                            android:id="@+id/dashCountPaused"
-                            style="@style/TextAppearance.FlowSave.CardTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0" />
-
-                        <TextView
-                            style="@style/TextAppearance.FlowSave.Meta"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/dash_status_paused"
-                            android:textSize="10sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/dashCardCompleted"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_compact"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingVertical="6dp">
-
-                        <TextView
-                            android:id="@+id/dashCountCompleted"
-                            style="@style/TextAppearance.FlowSave.CardTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0" />
-
-                        <TextView
-                            style="@style/TextAppearance.FlowSave.Meta"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/dash_status_completed"
-                            android:textSize="10sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/dashCardFailed"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_compact"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingVertical="6dp">
-
-                        <TextView
-                            android:id="@+id/dashCountFailed"
-                            style="@style/TextAppearance.FlowSave.CardTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0" />
-
-                        <TextView
-                            style="@style/TextAppearance.FlowSave.Meta"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/dash_status_failed"
-                            android:textSize="10sp" />
+                            <TextView
+                                style="@style/TextAppearance.FlowSave.Meta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/dash_status_failed" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
@@ -386,6 +408,15 @@
                             android:layout_marginTop="2dp"
                             android:ellipsize="end"
                             android:maxLines="1" />
+
+                        <ProgressBar
+                            android:id="@+id/dashStorageBar"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="4dp"
+                            android:layout_marginTop="4dp"
+                            android:max="100"
+                            android:progressTint="@color/flow_secondary" />
                     </LinearLayout>
 
                     <Button
@@ -411,12 +442,30 @@
                         app:backgroundTint="@null" />
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/dashActiveHeader"
+                    style="@style/TextAppearance.FlowSave.SectionHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:text="@string/dash_section_active"
+                    android:visibility="gone" />
+
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/dashActiveRecyclerView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:nestedScrollingEnabled="false"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/dashRecentHeader"
+                    style="@style/TextAppearance.FlowSave.SectionHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:text="@string/dash_section_recent"
                     android:visibility="gone" />
 
                 <androidx.recyclerview.widget.RecyclerView
@@ -426,6 +475,40 @@
                     android:layout_marginTop="4dp"
                     android:nestedScrollingEnabled="false"
                     android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/dashEmptyState"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_md"
+                    android:background="@drawable/bg_frosted_card"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_lg"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_nav_download"
+                        app:tint="@color/flow_primary" />
+
+                    <TextView
+                        style="@style/TextAppearance.FlowSave.CardTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        android:text="@string/dash_empty_title" />
+
+                    <TextView
+                        style="@style/TextAppearance.FlowSave.Meta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center"
+                        android:text="@string/dash_empty_desc" />
+                </LinearLayout>
 
                 <!-- Compact Status & Progress Strip -->
                 <LinearLayout
@@ -978,9 +1061,9 @@
                             android:includeFontPadding="true"
                             android:inputType="textUri"
                             android:maxLines="2"
-                            android:minHeight="@dimen/input_min_height"
-                            android:paddingHorizontal="@dimen/space_sm"
-                            android:paddingVertical="@dimen/space_xs"
+                            android:minHeight="52dp"
+                            android:paddingHorizontal="@dimen/space_md"
+                            android:paddingVertical="@dimen/space_sm"
                             android:textColor="@color/flow_text_primary"
                             android:textColorHint="@color/flow_text_muted"
                             android:textSize="@dimen/text_body" />

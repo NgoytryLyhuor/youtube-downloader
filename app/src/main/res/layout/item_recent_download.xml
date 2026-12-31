@@ -3,16 +3,17 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="4dp"
+    android:layout_marginBottom="6dp"
     android:background="@drawable/bg_card_compact"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="6dp">
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="8dp">
 
     <ImageView
         android:id="@+id/recentThumb"
-        android:layout_width="64dp"
-        android:layout_height="36dp"
+        android:layout_width="80dp"
+        android:layout_height="45dp"
         android:background="@drawable/bg_thumb_placeholder"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop" />
@@ -30,17 +31,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:maxLines="1"
-            android:textSize="12sp" />
+            android:maxLines="2"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/recentMeta"
             style="@style/TextAppearance.FlowSave.Meta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="10sp" />
+            android:textSize="@dimen/text_meta" />
     </LinearLayout>
 
     <Button

@@ -28,7 +28,7 @@
     <dimen name="btn_primary_min_height">44dp</dimen>
     <dimen name="btn_compact_min_height">42dp</dimen>
     <dimen name="btn_inline_min_height">40dp</dimen>
-    <dimen name="touch_target_min">44dp</dimen>
+    <dimen name="touch_target_min">48dp</dimen>
     <dimen name="input_min_height">42dp</dimen>
     <dimen name="thumb_width">76dp</dimen>
     <dimen name="thumb_height">43dp</dimen>
@@ -41,6 +41,6 @@
     <dimen name="text_card_title">14sp</dimen>
     <dimen name="text_body">13sp</dimen>
     <dimen name="text_button">12sp</dimen>
-    <dimen name="text_meta">11.5sp</dimen>
+    <dimen name="text_meta">12sp</dimen>
     <dimen name="text_badge">11sp</dimen>
 </resources>

@@ -400,4 +400,8 @@
     <string name="whats_new_feat_backup_desc">ការបម្រុងទុក v3 រក្សាទុកឯកសារ .srt/.vtt សម្រាប់ការស្ដារឡើងវិញ។</string>
     <string name="whats_new_feat_apk_title">ទំហំ APK តូចជាងមុន</string>
     <string name="whats_new_feat_apk_desc">មាន APK តាមស្ថាបត្យកម្ម ARM64, ARMv7, x86_64 និង x86។</string>
+    <string name="dash_section_active">ការទាញយកសកម្ម</string>
+    <string name="dash_section_recent">ការទាញយកថ្មីៗ</string>
+    <string name="dash_empty_title">រួចរាល់សម្រាប់ការទាញយក</string>
+    <string name="dash_empty_desc">បិទភ្ជាប់តំណវីដេអូ ឬបញ្ជីចាក់ខាងលើដើម្បីចាប់ផ្តើម។</string>
 </resources>

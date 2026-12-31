@@ -94,6 +94,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dashCountFailed: TextView
     private lateinit var dashRecentSummary: TextView
     private lateinit var dashStorageText: TextView
+    private lateinit var dashStorageBar: ProgressBar
+    private lateinit var dashActiveHeader: TextView
+    private lateinit var dashRecentHeader: TextView
+    private lateinit var dashEmptyState: LinearLayout
     private lateinit var dashViewLibraryBtn: Button
     private lateinit var dashOpenSavedBtn: Button
     private lateinit var dashActiveRecyclerView: RecyclerView
@@ -475,6 +479,10 @@ class MainActivity : AppCompatActivity() {
         dashCountFailed = findViewById(R.id.dashCountFailed)
         dashRecentSummary = findViewById(R.id.dashRecentSummary)
         dashStorageText = findViewById(R.id.dashStorageText)
+        dashStorageBar = findViewById(R.id.dashStorageBar)
+        dashActiveHeader = findViewById(R.id.dashActiveHeader)
+        dashRecentHeader = findViewById(R.id.dashRecentHeader)
+        dashEmptyState = findViewById(R.id.dashEmptyState)
         dashViewLibraryBtn = findViewById(R.id.dashViewLibraryBtn)
         dashOpenSavedBtn = findViewById(R.id.dashOpenSavedBtn)
         dashActiveRecyclerView = findViewById(R.id.dashActiveRecyclerView)
@@ -1035,6 +1043,7 @@ class MainActivity : AppCompatActivity() {
             val total = (summary.downloadBytes + summary.staleBytes + summary.freeBytes).coerceAtLeast(1L)
             val pct = (((summary.downloadBytes + summary.staleBytes) * 100L) / total).toInt().coerceIn(0, 100)
             storageUsageBar.progress = pct
+            dashStorageBar.progress = pct
 
             val canClean = summary.staleCount > 0 && !DownloadStateHolder.state.value.isRunning
             cleanTempButton.isEnabled = canClean
@@ -1046,6 +1055,12 @@ class MainActivity : AppCompatActivity() {
         currentQueueFilter = filter
         bottomNav.selectedItemId = R.id.nav_queue
         queueAdapter.submitStates(DownloadDashboardHelper.filterQueueStates(lastQueueStates, currentQueueFilter))
+    }
+
+    private fun updateDashboardEmptyState() {
+        val noActive = dashActiveRecyclerView.visibility != View.VISIBLE
+        val noRecent = dashRecentRecyclerView.visibility != View.VISIBLE
+        dashEmptyState.visibility = if (noActive && noRecent) View.VISIBLE else View.GONE
     }
 
     private fun updateDashboardCounts(states: Collection<ItemState>) {
@@ -1071,6 +1086,7 @@ class MainActivity : AppCompatActivity() {
             if (recent.isEmpty()) {
                 dashRecentSummary.text = getString(R.string.dash_no_recent_downloads)
                 dashRecentSummary.setOnClickListener(null)
+                dashRecentHeader.visibility = View.GONE
                 dashRecentRecyclerView.visibility = View.GONE
             } else {
                 val latest = recent.first()
@@ -1087,8 +1103,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 dashRecentAdapter.submitItems(recent)
+                dashRecentHeader.visibility = View.VISIBLE
                 dashRecentRecyclerView.visibility = View.VISIBLE
             }
+            updateDashboardEmptyState()
         }
     }
 
@@ -1430,7 +1448,15 @@ class MainActivity : AppCompatActivity() {
                 it.status == ItemStatus.RETRYING || it.status == ItemStatus.QUEUED
         }
         dashActiveAdapter.submitStates(activeStates)
-        dashActiveRecyclerView.visibility = if (activeStates.isEmpty()) View.GONE else View.VISIBLE
+        val hasActive = activeStates.isNotEmpty()
+        dashActiveHeader.text = if (hasActive) {
+            "${getString(R.string.dash_section_active)} (${activeStates.size})"
+        } else {
+            getString(R.string.dash_section_active)
+        }
+        dashActiveHeader.visibility = if (hasActive) View.VISIBLE else View.GONE
+        dashActiveRecyclerView.visibility = if (hasActive) View.VISIBLE else View.GONE
+        updateDashboardEmptyState()
         updateDashboardCounts(states.values)
         queueBulkStrip.visibility = if (states.isEmpty()) View.GONE else View.VISIBLE
         queueEmptyContainer.visibility = if (states.isEmpty()) View.VISIBLE else View.GONE
