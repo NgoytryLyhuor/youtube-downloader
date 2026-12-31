@@ -27,14 +27,20 @@
             <!-- ========================================================= -->
             <!-- TAB 1: DOWNLOAD                                           -->
             <!-- ========================================================= -->
-            <LinearLayout
+            <ScrollView
                 android:id="@+id/downloadTab"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingHorizontal="@dimen/screen_padding_h"
-                android:paddingTop="@dimen/screen_padding_top"
-                android:paddingBottom="@dimen/screen_padding_bottom">
+                android:fillViewport="true"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="@dimen/screen_padding_h"
+                    android:paddingTop="@dimen/screen_padding_top"
+                    android:paddingBottom="@dimen/screen_padding_bottom">
 
                 <!-- Unified Top Bar -->
                 <LinearLayout
@@ -690,7 +696,8 @@
                         android:visibility="gone"
                         app:backgroundTint="@null" />
                 </LinearLayout>
-            </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
 
             <!-- ========================================================= -->
             <!-- TAB 2: LIBRARY                                            -->

@@ -404,4 +404,6 @@ Saved links: %3$d · History: %4$d</string>
     <string name="dash_section_recent">Recent Downloads</string>
     <string name="dash_empty_title">Ready to download</string>
     <string name="dash_empty_desc">Paste a video or playlist link above to get started.</string>
+    <string name="player_seek_back_10">Rewind 10 seconds</string>
+    <string name="player_seek_fwd_10">Forward 10 seconds</string>
 </resources>

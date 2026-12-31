@@ -78,4 +78,21 @@ object DownloadFolderHelper {
             platformDir
         }
     }
+
+    /**
+     * Ensures [dir] exists, is a directory, and supports creating, writing, and deleting a file.
+     * On Android 11+ / Android 16 Scoped Storage, `File.canWrite()` can return true even when
+     * POSIX `open()` fails with ENOENT/EACCES, so a real probe file is required.
+     */
+    fun ensureWritableDir(dir: File): Boolean {
+        return runCatching {
+            if (!dir.exists() && !dir.mkdirs()) return false
+            if (!dir.isDirectory) return false
+            val probe = File(dir, ".flowsave_probe_${System.nanoTime()}.tmp")
+            probe.writeBytes(byteArrayOf(1))
+            val ok = probe.exists() && probe.length() == 1L
+            probe.delete()
+            ok
+        }.getOrDefault(false)
+    }
 }

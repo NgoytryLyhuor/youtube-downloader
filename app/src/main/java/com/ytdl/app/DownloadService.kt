@@ -984,10 +984,19 @@ class DownloadService : Service() {
             "%(title).120B.%(ext)s"
         }
 
-        // A previous failed attempt can leave a preallocated .fNNN stream file that looks
-        // complete to yt-dlp (HTTP 416) and a broken .aria2 control file. Start clean so a
-        // retry can never get stuck in that state.
-        clearStalePartials(targetDir, item, isPlaylist, total)
+        val directWritable = DownloadFolderHelper.ensureWritableDir(targetDir)
+        val stagingDir = if (directWritable) {
+            null
+        } else {
+            File(filesDir, "ytdl-staging/${System.currentTimeMillis()}_${item.index}").apply { mkdirs() }
+        }
+        val workDir = stagingDir ?: targetDir
+        DownloadLog.log(
+            "DEST_PROBE[${item.index}/$total] sdk=${android.os.Build.VERSION.SDK_INT} " +
+                "directWritable=$directWritable staging=${stagingDir != null}"
+        )
+
+        clearStalePartials(workDir, item, isPlaylist, total)
 
         val isShortFormSocial = run {
             val host = runCatching { java.net.URI(item.url).host }.getOrNull()
@@ -999,7 +1008,7 @@ class DownloadService : Service() {
             executeDownload(
                 item = item,
                 formatSelector = formatSelector,
-                targetDir = targetDir,
+                targetDir = workDir,
                 template = template,
                 useAria2 = firstUseAria2,
                 total = total,
@@ -1007,6 +1016,9 @@ class DownloadService : Service() {
                 onProgress = onProgress,
                 onMessage = onMessage
             )
+            if (stagingDir != null) {
+                publishStagedOutputs(stagingDir, targetDir)
+            }
             DownloadAttemptResult(true)
         } catch (e: ItemCancelledException) {
             clearStalePartials(targetDir, item, isPlaylist, total)
@@ -1059,6 +1071,52 @@ class DownloadService : Service() {
     }
 
     /** Deletes failed/partial download files belonging to one item (playlist prefix or title). */
+    private fun publishStagedOutputs(stagingDir: File, targetDir: File) {
+        val outputs = stagingDir.listFiles { f ->
+            f.isFile && !f.name.startsWith(".") && f.extension.equals("mp4", ignoreCase = true)
+        } ?: emptyArray()
+        for (src in outputs) {
+            val directDest = File(targetDir, src.name)
+            val copiedDirect = runCatching {
+                targetDir.mkdirs()
+                src.copyTo(directDest, overwrite = true)
+                directDest.exists() && directDest.length() == src.length()
+            }.getOrDefault(false)
+            if (!copiedDirect && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                publishToMediaStoreDownloads(src, targetDir.name)
+            }
+        }
+        runCatching { stagingDir.deleteRecursively() }
+    }
+
+    private fun publishToMediaStoreDownloads(src: File, subfolder: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val relPath = if (subfolder.isNotBlank() && subfolder != "YouTubeDownloader") {
+            "${android.os.Environment.DIRECTORY_DOWNLOADS}/YouTubeDownloader/$subfolder"
+        } else {
+            "${android.os.Environment.DIRECTORY_DOWNLOADS}/YouTubeDownloader"
+        }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, src.name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                src.inputStream().use { input -> input.copyTo(out) }
+            }
+            values.clear()
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+        } catch (t: Throwable) {
+            runCatching { contentResolver.delete(uri, null, null) }
+            throw t
+        }
+    }
+
     private fun clearStalePartials(
         targetDir: File,
         item: DownloadTaskItem,

@@ -404,4 +404,6 @@
     <string name="dash_section_recent">ការទាញយកថ្មីៗ</string>
     <string name="dash_empty_title">រួចរាល់សម្រាប់ការទាញយក</string>
     <string name="dash_empty_desc">បិទភ្ជាប់តំណវីដេអូ ឬបញ្ជីចាក់ខាងលើដើម្បីចាប់ផ្តើម។</string>
+    <string name="player_seek_back_10">ថយក្រោយ 10 វិនាទី</string>
+    <string name="player_seek_fwd_10">ទៅមុខ 10 វិនាទី</string>
 </resources>

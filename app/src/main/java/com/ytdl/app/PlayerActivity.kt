@@ -68,6 +68,10 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var playerTopBar: LinearLayout
+    private lateinit var playerCenterControls: LinearLayout
+    private lateinit var btnCenterRewind: ImageButton
+    private lateinit var btnCenterPlayPause: ImageButton
+    private lateinit var btnCenterForward: ImageButton
     private lateinit var playerBottomDock: LinearLayout
     private lateinit var playerTopScrim: View
     private lateinit var playerBottomScrim: View
@@ -156,7 +160,34 @@ class PlayerActivity : AppCompatActivity() {
 
         playerView = findViewById(R.id.playerView)
         playerTopBar = findViewById(R.id.playerTopBar)
+        playerCenterControls = findViewById(R.id.playerCenterControls)
+        btnCenterRewind = findViewById(R.id.btnCenterRewind)
+        btnCenterPlayPause = findViewById(R.id.btnCenterPlayPause)
+        btnCenterForward = findViewById(R.id.btnCenterForward)
         playerBottomDock = findViewById(R.id.playerBottomDock)
+
+        btnCenterRewind.setOnClickListener {
+            player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
+        }
+        btnCenterForward.setOnClickListener {
+            player?.let {
+                val target = if (it.duration > 0) (it.currentPosition + 10_000L).coerceAtMost(it.duration) else it.currentPosition + 10_000L
+                it.seekTo(target)
+            }
+        }
+        btnCenterPlayPause.setOnClickListener {
+            player?.let {
+                if (it.playbackState == Player.STATE_ENDED) {
+                    it.seekTo(0L)
+                    it.play()
+                } else if (it.playWhenReady) {
+                    it.pause()
+                } else {
+                    it.play()
+                }
+                updateCenterPlayPauseIcon(it)
+            }
+        }
         playerTopScrim = findViewById(R.id.playerTopScrim)
         playerBottomScrim = findViewById(R.id.playerBottomScrim)
         playerPlaylistRow = findViewById(R.id.playerPlaylistRow)
@@ -230,6 +261,7 @@ class PlayerActivity : AppCompatActivity() {
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 playerTopBar.visibility = visibility
+                playerCenterControls.visibility = visibility
                 playerBottomDock.visibility = visibility
                 playerTopScrim.visibility = visibility
                 playerBottomScrim.visibility = visibility
@@ -340,7 +372,16 @@ class PlayerActivity : AppCompatActivity() {
         val exo = ExoPlayer.Builder(this).build().also { player = it }
         playerView.player = exo
         exo.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateCenterPlayPauseIcon(exo)
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                updateCenterPlayPauseIcon(exo)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                updateCenterPlayPauseIcon(exo)
                 if (playbackState == Player.STATE_ENDED) {
                     clearSavedPosition(currentFilePath)
                     if (sleepAtEndOfVideo) {
@@ -988,12 +1029,21 @@ class PlayerActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         playerTopBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        playerCenterControls.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerBottomDock.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerTopScrim.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerBottomScrim.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         speed2xBadge.visibility = View.GONE
         seekBadge.visibility = View.GONE
         playerView.useController = !isInPictureInPictureMode
+    }
+
+    private fun updateCenterPlayPauseIcon(exo: ExoPlayer) {
+        val showPause = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
+        btnCenterPlayPause.setImageResource(
+            if (showPause) android.R.drawable.ic_media_pause
+            else android.R.drawable.ic_media_play
+        )
     }
 
     override fun onStart() {

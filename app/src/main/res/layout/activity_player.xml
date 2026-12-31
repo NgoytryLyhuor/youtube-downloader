@@ -4,7 +4,7 @@
     android:id="@+id/playerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#060A12"
+    android:background="#000000"
     android:keepScreenOn="true">
 
     <androidx.media3.ui.PlayerView
@@ -58,7 +58,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
             android:layout_marginStart="@dimen/space_xs"
-        android:layout_marginEnd="@dimen/space_xs"
+            android:layout_marginEnd="@dimen/space_xs"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
@@ -93,6 +93,46 @@
             android:background="@drawable/bg_player_icon_btn"
             android:contentDescription="@string/player_more_options"
             android:src="@drawable/ic_player_more"
+            app:tint="#FFFFFF" />
+    </LinearLayout>
+
+    <!-- Center Transport Controls (Rewind / Play-Pause / Forward) -->
+    <LinearLayout
+        android:id="@+id/playerCenterControls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/btnCenterRewind"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/player_seek_back_10"
+            android:src="@drawable/ic_player_prev"
+            app:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/btnCenterPlayPause"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:layout_marginHorizontal="24dp"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/action_play"
+            android:padding="16dp"
+            android:scaleType="fitCenter"
+            android:src="@android:drawable/ic_media_pause"
+            app:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/btnCenterForward"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_player_icon_btn"
+            android:contentDescription="@string/player_seek_fwd_10"
+            android:src="@drawable/ic_player_next"
             app:tint="#FFFFFF" />
     </LinearLayout>
 
