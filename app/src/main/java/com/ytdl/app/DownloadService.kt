@@ -985,10 +985,11 @@ class DownloadService : Service() {
         }
 
         val directWritable = DownloadFolderHelper.ensureWritableDir(targetDir)
-        val stagingDir = if (directWritable) {
-            null
-        } else {
+        val useStaging = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || !directWritable
+        val stagingDir = if (useStaging) {
             File(filesDir, "ytdl-staging/${System.currentTimeMillis()}_${item.index}").apply { mkdirs() }
+        } else {
+            null
         }
         val workDir = stagingDir ?: targetDir
         DownloadLog.log(
