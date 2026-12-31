@@ -201,6 +201,8 @@ class MainActivity : AppCompatActivity() {
     private var currentQueueFilter: QueueStatusFilter = QueueStatusFilter.ALL
     private var lastQueueStates: Map<Int, ItemState> = emptyMap()
     private var lastCompletedCount: Int = -1
+    private var whatsNewDialog: android.app.Dialog? = null
+    private var pendingWhatsNewAfterDownload: Boolean = false
     private var selectedQuality: String = PlaylistParser.QUALITY_OPTIONS.first()
     private var lastDismissedClipboardUrl: String? = null
     private var pendingClipboardUrl: String? = null
@@ -1314,23 +1316,81 @@ class MainActivity : AppCompatActivity() {
     private fun maybeShowWhatsNew() {
         val code = currentVersionCode()
         val lastSeen = AppSettings.lastSeenVersionCode(this)
-        if (lastSeen in 1 until code) {
+        val isRunning = DownloadStateHolder.state.value.isRunning
+        val isExistingUser = runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            info.lastUpdateTime > info.firstInstallTime
+        }.getOrDefault(false)
+
+        if (ReleaseNotesRepository.shouldShowAutomatically(lastSeen, code, isRunning, isExistingUser)) {
+            pendingWhatsNewAfterDownload = false
             showWhatsNewDialog()
+        } else if (isRunning && ReleaseNotesRepository.shouldShowAutomatically(lastSeen, code, false, isExistingUser)) {
+            pendingWhatsNewAfterDownload = true
+        } else if (lastSeen == 0 && !isExistingUser) {
+            AppSettings.setLastSeenVersionCode(this, code)
         }
-        AppSettings.setLastSeenVersionCode(this, code)
     }
 
     private fun showWhatsNewDialog() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.whats_new_title)
-            .setMessage(R.string.whats_new_body)
-            .setPositiveButton(R.string.whats_new_close, null)
-            .show()
+        if (whatsNewDialog?.isShowing == true) return
+        val code = currentVersionCode()
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty()
+        val release = ReleaseNotesRepository.releaseForVersion(code)
+
+        val dialogView = layoutInflater.inflate(R.layout.dialog_whats_new, null)
+        val versionText = dialogView.findViewById<TextView>(R.id.whatsNewVersionText)
+        val mainTitle = dialogView.findViewById<TextView>(R.id.whatsNewMainTitle)
+        val subtitle = dialogView.findViewById<TextView>(R.id.whatsNewSubtitle)
+        val container = dialogView.findViewById<LinearLayout>(R.id.whatsNewHighlightsContainer)
+        val exploreBtn = dialogView.findViewById<Button>(R.id.whatsNewExploreBtn)
+        val gotItBtn = dialogView.findViewById<Button>(R.id.whatsNewGotItBtn)
+
+        versionText.text = if (versionName.isNotBlank()) "v$versionName" else "v${release.versionName}"
+        mainTitle.setText(release.titleRes)
+        subtitle.setText(release.summaryRes)
+
+        for (highlight in release.highlights) {
+            val itemView = layoutInflater.inflate(R.layout.item_whats_new_highlight, container, false)
+            itemView.findViewById<ImageView>(R.id.whatsNewItemIcon).setImageResource(highlight.iconRes)
+            itemView.findViewById<TextView>(R.id.whatsNewItemTitle).setText(highlight.titleRes)
+            itemView.findViewById<TextView>(R.id.whatsNewItemDesc).setText(highlight.descriptionRes)
+            itemView.findViewById<View>(R.id.whatsNewItemBadge).visibility =
+                if (highlight.isNew) View.VISIBLE else View.GONE
+            container.addView(itemView)
+        }
+
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setContentView(dialogView)
+            window?.setBackgroundDrawableResource(android.R.color.transparent)
+            window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.92).toInt(),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnDismissListener {
+                AppSettings.setLastSeenVersionCode(this@MainActivity, code)
+                whatsNewDialog = null
+            }
+        }
+        gotItBtn.setOnClickListener { dialog.dismiss() }
+        exploreBtn.setOnClickListener {
+            dialog.dismiss()
+            bottomNav.selectedItemId = R.id.nav_download
+        }
+        whatsNewDialog = dialog
+        dialog.show()
     }
 
     private fun observeDownloadState() {
         uiScope.launch {
             DownloadStateHolder.state.collect { state ->
+                if (pendingWhatsNewAfterDownload && !state.isRunning && !isFinishing && !isDestroyed) {
+                    pendingWhatsNewAfterDownload = false
+                    showWhatsNewDialog()
+                }
                 if (state.statusText.isNotBlank()) {
                     progressBar.isIndeterminate = false
                     progressBar.progress = state.progress

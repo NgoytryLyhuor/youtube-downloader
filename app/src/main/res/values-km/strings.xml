@@ -384,4 +384,20 @@
     <string name="dash_recent_latest">ចុងក្រោយ៖ %1$s (%2$s)</string>
     <string name="dash_storage_compact">វីដេអូ %1$d · ប្រើ %2$s · ទំនេរ %3$s</string>
     <string name="dash_view_all">បណ្ណាល័យ</string>
+    <string name="whats_new_badge_label">អ្វីដែលថ្មី</string>
+    <string name="whats_new_new_badge">ថ្មី</string>
+    <string name="whats_new_main_title">អ្វីដែលថ្មីនៅក្នុង FlowSave</string>
+    <string name="whats_new_main_subtitle">ស្វែងយល់ពីការកែលម្អចុងក្រោយបំផុត</string>
+    <string name="whats_new_got_it">យល់ព្រម</string>
+    <string name="whats_new_explore">រុករក FlowSave</string>
+    <string name="whats_new_feat_dashboard_title">ផ្ទាំងគ្រប់គ្រងការទាញយកឆ្លាតវៃ</string>
+    <string name="whats_new_feat_dashboard_desc">បំបែកចំនួនបរាជ័យ បោះបង់ និងរំលង ជាមួយការចុចត្រងជួររង់ចាំ។</string>
+    <string name="whats_new_feat_perf_title">ដំណើរការផ្ទាំងគ្រប់គ្រងលឿនជាងមុន</string>
+    <string name="whats_new_feat_perf_desc">កាត់បន្ថយការស្កេនផ្ទៃខាងក្រោយ និងបន្ថែមបញ្ជីការទាញយកថ្មីៗ។</string>
+    <string name="whats_new_feat_library_title">បណ្ណាល័យវីដេអូកម្រិតខ្ពស់</string>
+    <string name="whats_new_feat_library_desc">ទិដ្ឋភាពក្រឡាចត្រង្គ និងបញ្ជី ការតម្រៀប 8 បែប និងការជ្រើសរើសច្រើន។</string>
+    <string name="whats_new_feat_backup_title">ការបម្រុងទុកចំណងជើងរងសុវត្ថិភាព</string>
+    <string name="whats_new_feat_backup_desc">ការបម្រុងទុក v3 រក្សាទុកឯកសារ .srt/.vtt សម្រាប់ការស្ដារឡើងវិញ។</string>
+    <string name="whats_new_feat_apk_title">ទំហំ APK តូចជាងមុន</string>
+    <string name="whats_new_feat_apk_desc">មាន APK តាមស្ថាបត្យកម្ម ARM64, ARMv7, x86_64 និង x86។</string>
 </resources>

@@ -384,4 +384,20 @@ Saved links: %3$d · History: %4$d</string>
     <string name="dash_recent_latest">Latest: %1$s (%2$s)</string>
     <string name="dash_storage_compact">%1$d videos · %2$s used · %3$s free</string>
     <string name="dash_view_all">Library</string>
+    <string name="whats_new_badge_label">WHAT\'S NEW</string>
+    <string name="whats_new_new_badge">NEW</string>
+    <string name="whats_new_main_title">What\'s New in FlowSave</string>
+    <string name="whats_new_main_subtitle">Explore the latest improvements</string>
+    <string name="whats_new_got_it">Got It</string>
+    <string name="whats_new_explore">Explore FlowSave</string>
+    <string name="whats_new_feat_dashboard_title">Smarter Download Dashboard</string>
+    <string name="whats_new_feat_dashboard_desc">Separate Failed, Cancelled, and Skipped counts with tap-to-filter Queue navigation.</string>
+    <string name="whats_new_feat_perf_title">Faster Dashboard Refresh</string>
+    <string name="whats_new_feat_perf_desc">Reduced background scans during progress updates and added a multi-item Recent Downloads list.</string>
+    <string name="whats_new_feat_library_title">Advanced Video Library</string>
+    <string name="whats_new_feat_library_desc">Grid &amp; List views, 8-mode sorting, background metadata, and multi-select bulk actions.</string>
+    <string name="whats_new_feat_backup_title">Safer Subtitle Backup</string>
+    <string name="whats_new_feat_backup_desc">Encrypted backup v3 now includes external .srt/.vtt subtitle files for clean reinstall recovery.</string>
+    <string name="whats_new_feat_apk_title">Smaller APK Downloads</string>
+    <string name="whats_new_feat_apk_desc">ABI-specific APK builds for ARM64, ARMv7, x86_64, and x86 alongside the universal APK.</string>
 </resources>
