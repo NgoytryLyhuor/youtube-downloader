@@ -52,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootContainer: FrameLayout
     private lateinit var flowAmbientBg: View
     private lateinit var mainContentColumn: LinearLayout
-    private lateinit var downloadTab: LinearLayout
+    private lateinit var downloadTab: View
     private lateinit var libraryTab: LinearLayout
     private lateinit var settingsTab: ScrollView
     private lateinit var queueTab: LinearLayout
