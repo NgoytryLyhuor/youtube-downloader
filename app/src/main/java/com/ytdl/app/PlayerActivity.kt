@@ -261,7 +261,7 @@ class PlayerActivity : AppCompatActivity() {
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 playerTopBar.visibility = visibility
-                playerCenterControls.visibility = visibility
+                playerCenterControls.visibility = View.GONE
                 playerBottomDock.visibility = visibility
                 playerTopScrim.visibility = visibility
                 playerBottomScrim.visibility = visibility
@@ -1029,7 +1029,7 @@ class PlayerActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         playerTopBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        playerCenterControls.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        playerCenterControls.visibility = View.GONE
         playerBottomDock.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerTopScrim.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerBottomScrim.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE

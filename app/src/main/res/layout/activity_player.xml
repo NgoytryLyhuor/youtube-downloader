@@ -96,14 +96,15 @@
             app:tint="#FFFFFF" />
     </LinearLayout>
 
-    <!-- Center Transport Controls (Rewind / Play-Pause / Forward) -->
+    <!-- Center Transport Controls (hidden by default so Media3's built-in center controls don't overlap) -->
     <LinearLayout
         android:id="@+id/playerCenterControls"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:visibility="gone">
 
         <ImageButton
             android:id="@+id/btnCenterRewind"
